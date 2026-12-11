@@ -10,6 +10,19 @@ const GENERAL: readonly string[] = [
   'I put the kettle on earlier. Help yourself.',
   'Listen to that wind in the trees. So calm.',
   'Good to see you out and about.',
+  'No signal out here, which suits me just fine.',
+  'My phone gave up hours ago. Best thing that’s happened all week.',
+  'There’s coffee on the stove if you want a mug.',
+  'I stacked a few more logs by the door, just in case.',
+  'Nothing on the agenda but a quiet evening.',
+  'Smell that? Woodsmoke and cold pine.',
+  'The air’s got that first-hint-of-autumn crispness tonight.',
+  'No bars, no buzzing, just crickets. I’ll take it.',
+  'I could sit here and watch the chimney smoke curl all night.',
+  'A blanket, a mug and a good chair. What more is there?',
+  'The stars come out properly out here. No glow but ours.',
+  'Somewhere, an inbox is filling up. Somewhere else, I don’t care.',
+  'Slow mornings and long evenings. That’s the whole plan.',
 ];
 
 const AT_STOP: Record<NpcStopId, readonly string[]> = {
