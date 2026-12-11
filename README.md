@@ -2,6 +2,10 @@
 
 ### [▶ Play Live](https://usr-frank.github.io/vacation-cabin-simulator/)
 
+<p align="center">
+  <img src="docs/poster.jpg" width="420" alt="Vacation Cabin Simulator — Cozy 3D Retreat" />
+</p>
+
 **https://usr-frank.github.io/vacation-cabin-simulator/**: open it in Safari on
 an iPhone or iPad, then tap **Share → Add to Home Screen** to play full screen.
 
