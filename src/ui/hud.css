@@ -140,11 +140,182 @@ body {
   background: rgb(0 0 0 / 0.55);
   opacity: 0;
   transition: opacity 0.25s;
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2.5rem));
+  text-align: center;
+  line-height: 1.35;
+  pointer-events: none;
 }
 
 .toast.show {
   opacity: 1;
+}
+
+/* Cozy moments arrive as a handwritten note on cream paper. */
+.toast.paper {
+  background: #f8f0dc;
+  color: #4a3222;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+  border-radius: 0.2rem;
+  padding: 0.75rem 1.1rem 0.8rem;
+  box-shadow:
+    0 0.4rem 1.2rem rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px rgb(150 110 70 / 0.25);
+  transform: translateX(-50%) rotate(-1.2deg);
+}
+
+/* Soft warm blink when stepping through the door; a slow dusk for a night's rest. */
+.fade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #2a1a10;
+  opacity: 0;
+  z-index: 20;
+}
+
+.fade.blink {
+  animation: blink 0.5s ease-out;
+}
+
+.fade.night {
+  background: #0d1016;
+  animation: night 2.4s ease-in-out;
+}
+
+@keyframes blink {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes night {
+  0% {
+    opacity: 0;
+  }
+  35%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Paper card: the wall calendar, and "turn in for the night?". */
+.card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background: rgb(20 14 10 / 0.45);
+  z-index: 15;
+  /* The HUD lets taps through to the scene; the card catches them (and its backdrop closes it). */
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.card-paper {
+  width: min(22rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.1rem 1.2rem 1rem;
+  background: #f8f0dc;
+  color: #4a3222;
+  border-radius: 0.25rem;
+  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.45);
+  transform: rotate(-0.6deg);
+}
+
+.card-title {
+  margin: 0 0 0.6rem;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.35rem;
+  color: #a4452a;
+}
+
+.card-body p {
+  margin: 0 0 0.7rem;
+  line-height: 1.4;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin: 0 0 0.8rem;
+  font-size: 0.8rem;
+}
+
+.cal-grid span {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(139 123 102 / 0.45);
+  position: relative;
+}
+
+.cal-grid .past::after {
+  content: '×';
+  position: absolute;
+  font-size: 1.3rem;
+  color: rgb(168 69 47 / 0.75);
+}
+
+.cal-grid .today {
+  outline: 2px solid #a4452a;
+  outline-offset: -3px;
+  font-weight: 700;
+  border-radius: 50%;
+}
+
+.checklist {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+}
+
+.checklist li::before {
+  content: '☐ ';
+}
+
+.checklist li.done::before {
+  content: '☑ ';
+}
+
+.checklist li.done {
+  text-decoration: line-through;
+  text-decoration-color: rgb(164 69 42 / 0.6);
+}
+
+.card-actions {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: flex-end;
+}
+
+.card-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  font: inherit;
+  background: #e8dcc1;
+  color: #4a3222;
+}
+
+.card-actions button.primary {
+  background: #a4452a;
+  color: #fff7ea;
 }
 
 /* Companion speech bubble: follows their head, never blocks taps or movement. */

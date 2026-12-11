@@ -2,15 +2,13 @@
 // The save format (and its migrations) lives in src/storage/schema.ts.
 
 import { SCHEMA_VERSION, type SaveData } from '../storage/schema';
+import { createInterior } from './interior';
 
 export type { GuestbookEntry } from '../storage/schema';
+export { DAYS_PER_SEASON, SEASONS, seasonOf, type Season } from './season';
 
 /** The game's persistent state: exactly what is saved. */
 export type GameState = SaveData;
-
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
-export const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'];
-export const DAYS_PER_SEASON = 28;
 
 export function createInitialState(): GameState {
   return {
@@ -21,10 +19,6 @@ export function createInitialState(): GameState {
     guestbook: [],
     character: null,
     companion: null,
+    interior: createInterior(1),
   };
-}
-
-export function seasonOf(day: number): Season {
-  const index = Math.floor((day - 1) / DAYS_PER_SEASON) % SEASONS.length;
-  return SEASONS[index] ?? 'spring';
 }

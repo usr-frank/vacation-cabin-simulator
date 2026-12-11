@@ -19,6 +19,11 @@ export const ui = {
   menu: byId<HTMLDivElement>('menu'),
   importFile: byId<HTMLInputElement>('import-file'),
   playerName: byId<HTMLParagraphElement>('player-name'),
+  fade: byId<HTMLDivElement>('fade'),
+  card: byId<HTMLElement>('card'),
+  cardTitle: byId<HTMLHeadingElement>('card-title'),
+  cardBody: byId<HTMLDivElement>('card-body'),
+  cardActions: byId<HTMLDivElement>('card-actions'),
 };
 
 export type MenuAction = 'edit' | 'new' | 'export' | 'import' | 'close';
@@ -40,9 +45,23 @@ export function setupMenu(onAction: (action: MenuAction) => void): void {
 }
 
 let toastTimer = 0;
-export function showToast(message: string): void {
+/**
+ * A short message at the bottom of the screen. `paper` shows it as a little
+ * handwritten note (cozy moments: coffee, a new morning) and lingers a bit longer.
+ */
+export function showToast(message: string, paper = false): void {
   ui.toast.textContent = message;
+  ui.toast.classList.toggle('paper', paper);
   ui.toast.classList.add('show');
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), 2200);
+  const ms = Math.max(2200, Math.min(5200, message.length * 55)) + (paper ? 800 : 0);
+  toastTimer = window.setTimeout(() => ui.toast.classList.remove('show'), ms);
+}
+
+/** A soft warm blink over the whole screen (stepping in or out of the cabin). */
+export function blink(slow = false): void {
+  const fade = ui.fade;
+  fade.classList.remove('blink', 'night');
+  void fade.offsetWidth; // restart the animation
+  fade.classList.add(slow ? 'night' : 'blink');
 }

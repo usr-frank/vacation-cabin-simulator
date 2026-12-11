@@ -17,26 +17,58 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 5, Architecture Foundation + First Companion.**
+> **Status: Milestone 6, Enterable Cabin Interior + Analog Chores.**
 >
-> - On first launch you create your cabin keeper on a rim-lit turntable.
-> - In the clearing, a companion of the opposite body type, with their own name,
->   hair, skin tone and outfit, strolls between the porch, the woodpile, the
->   meadow and the pines. They stop to look around, and turn to say hello when
->   you walk up or tap them.
-> - The camera now sits closer, so outfits and the walk and idle animations read
->   clearly on a phone.
-> - Under the hood, the game runs on a small entity-component system with
->   versioned, unit-tested save files.
-> - You can climb the porch steps, tap the woodpile to stack firewood, and use the
->   **☰** menu to edit your character or export and import your save.
+> - Walk up the porch and the door swings open. Step through and the camera
+>   settles inside the room, under the sloped ceiling, so it never clips a wall
+>   on a phone screen.
+> - Inside: a woodstove, a pour-over coffee station, a broom and rag rug, a wall
+>   calendar and a bed. Tap them up close.
+> - Stack firewood at the woodpile, then light and stoke the stove: a warm fire
+>   light, a glowing window, chimney smoke and a soft crackle.
+> - Brew a pour-over (steam, a handwritten toast), sweep the pine needles off the
+>   floorboards, and read the wall calendar. Nothing is timed: a day passes only
+>   when you sleep in the bed.
+> - Your companion sometimes comes in to warm up by the stove or look around, and
+>   says something kind when the fire is lit or the coffee is poured.
+> - Saves are now version 4 and remember the stove, the day's chores and the
+>   calendar.
+>
+> **Earlier milestones:** a Blender-built A-frame cabin and clearing, the
+> character creator, a companion who strolls the clearing, an entity-component
+> architecture and versioned saves.
+
+## The cabin interior
+
+- **Getting in:** the door opens when you or your companion are within a couple
+  of metres. Crossing the threshold fades the view warmly, turns the camera to
+  face into the room and keeps it inside the walls and under the roof slope. If
+  the camera would end up at your shoulder, your figure is hidden for a
+  first-person view.
+- **Same-room rule:** you can only tap, greet or be greeted by things in the
+  room you are in, so nothing is picked through a wall.
+- **Woodstove:** tap to lay a log and kindling (taken from the firewood you
+  stacked), tap again to light it, tap to stoke it. It holds up to three logs.
+  Heat eases up and down; the fire light, window glow, chimney smoke and crackle
+  follow it.
+- **Pour-over coffee:** a fresh mug, with gentle steam and a paper-styled toast.
+- **Broom and rag rug:** sweeping clears the pine needles scattered on the
+  floorboards. They drift back a little each day.
+- **Wall calendar:** tap it for a paper card with the current day and season, the
+  day's small checklist, and past days crossed off.
+- **Bed:** "Sleep until morning" ends the day. The stove goes out, a little dust
+  returns, and the day's chores reset.
+- **Assets:** the cabin and interior props are Draco `.glb` files
+  (`cabin.glb`, `props/interior.glb`). The props share one 512² baked
+  colour and normal atlas. If they are missing, procedural stand-ins appear.
 
 ## The clearing
 
 - **Cabin:** a Blender-built A-frame (`public/assets/cabin.glb`, about
-  3k triangles, one shared 1024² baked atlas). It has log siding, a shingled
-  roof, a stone chimney, a porch deck with rails and steps, and framed
-  windows with flower boxes. If the model is missing or fails to load, a
+  7k triangles, one shared 1024² baked atlas). It has log siding, mossy
+  shingles, a skylight, a stone chimney, a porch with rails, steps and a rocking
+  chair, a hanging fern, a lantern and framed windows with flower boxes. The
+  room inside is modelled too. If the model is missing or fails to load, a
   greybox cabin with the same footprint stands in automatically.
 - **Light:** a TSL sky gradient with a sun glow and soft distance fog. A
   hemisphere light fills the shade and a warm low sun casts shadows; the
@@ -130,6 +162,7 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 | Porch    | Walk up the front steps          | Same                |
 | Camera   | Drag on the right half (orbit)   | Click and drag      |
 | Interact | Tap a glowing object up close    | Click it up close   |
+| Go in    | Walk through the porch door      | Same                |
 | Say hi   | Walk up to or tap your companion | Same                |
 | Menu     | **☰** button, top left          | Same                |
 
@@ -141,20 +174,26 @@ serialize cleanly:
 - **`src/ecs/`** is a small entity-component system written in pure TypeScript
   (no Three.js, no DOM):
   - Entities are numbers, and components are plain data: `Transform`, `Mover`,
-    `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`.
-  - Systems run at a fixed 60 Hz step, in order: player control → companion →
-    movement → collision → interaction.
+    `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`, and the
+    household's `Prop`, `Hearth`, `Brewer` and `Dust`.
+  - Systems run at a fixed 60 Hz step, in order: clock → hearth → player control
+    → companion → movement → collision → interaction.
   - Randomness is seeded, so a run can be reproduced in tests.
-  - The player, the woodpile, the companion, and every cabin, tree and stump
-    collider are entities.
+  - The player, the companion, the woodpile, the stove and the other props, and
+    every cabin, tree and stump collider are entities.
+- **Household state** (`src/systems/interior.ts`, `chores.ts`) is pure: reducers
+  take the save and return the next one (stove, dust, today's chores, calendar).
+  After each change the game mirrors it into ECS components, and views only read
+  those.
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 3.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 4.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
   - v3 (adds your companion)
+  - v4 (adds the stove, daily chores and calendar day)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -194,12 +233,12 @@ Safari on a phone on the same Wi-Fi.
 ├── .github/workflows/   # CI (privacy, assets, typecheck, lint, tests, build) + deploy
 ├── .githooks/           # pre-commit privacy guard
 ├── public/              # PWA manifest, icons
-│   └── assets/          # Draco .glb models (cabin.glb, characters/*.glb)
+│   └── assets/          # Draco .glb models (cabin.glb, props/, characters/*.glb)
 ├── scripts/             # repo tooling (check-private.mjs, check-assets.mjs)
 ├── tools/blender/       # Blender scripts that generate the .glb assets
 └── src/
     ├── ecs/             # pure ECS: world + fixed-step runner, components,
-    │   │                # clearing spawn, companion routes, systems/
+    │   │                # clearing and household props, companion routes, systems/
     ├── engine/          # Three.js views: renderer, scenery, third-person view
     │   │                # (draws the ECS), creator stage, GLTF/Draco loader
     │   ├── character/   # socket rig, .glb part sets + cache, animation,
@@ -207,10 +246,12 @@ Safari on a phone on the same Wi-Fi.
     │   └── environment/ # sky + sun, ground, forest, cabin, smoke
     ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
     ├── systems/         # pure rules + data: character options, companion,
-    │                    # chores, dialogue, world layout, game state
+    │                    # chores, interior (stove, dust, calendar), dialogue,
+    │                    # world layout, game state
     ├── audio/           # Web Audio unlock + procedural ambience
     ├── storage/         # versioned save schema + migrations, IndexedDB, JSON
-    └── ui/              # HTML/CSS HUD, menu, speech bubble, character creator
+    └── ui/              # HTML/CSS HUD, menu, speech bubble, paper cards,
+                         # character creator
 ```
 
 ## Privacy: this repo is public
@@ -255,6 +296,18 @@ save an editable `.blend`. Blender's own app ships the Draco library. The pip
 `bpy` module (`python tools/blender/build_cabin.py`) works too, but it may lack
 Draco; the script then stops and prints a one-line
 `npx @gltf-transform/cli draco` command that compresses the file.
+
+### Rebuild the interior props
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_interior_props.py
+```
+
+This writes `public/assets/props/interior.glb`: the woodstove, coffee station,
+broom, rag rug and wall calendar, with one shared 512² baked atlas and named
+markers (`FireOrigin`, `SteamOrigin`) that the game attaches the fire light and
+steam to. It reuses the cabin script's materials and baking helpers, so run it
+from the repo root. The same Draco notes as above apply.
 
 ### Rebuild the character parts
 

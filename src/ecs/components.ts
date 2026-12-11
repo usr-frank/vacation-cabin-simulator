@@ -2,6 +2,7 @@
 // Only serializable primitives and plain objects: Three.js objects live in src/engine/.
 
 import type { CharacterConfig } from '../systems/character';
+import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
 import type { NpcStopId } from '../systems/companion';
 import { EcsWorld, type Entity } from './world';
@@ -56,7 +57,13 @@ export interface CircleCollider {
   r: number;
 }
 
-export type InteractAction = { type: 'chore'; chore: ChoreId } | { type: 'greet' };
+export type InteractAction =
+  | { type: 'chore'; chore: ChoreId }
+  | { type: 'greet' }
+  /** Read (and tear) the wall calendar. */
+  | { type: 'calendar' }
+  /** Turn in for the night: the next day starts. */
+  | { type: 'rest' };
 
 /** Something the player can tap when within `reach` metres (measured to its Transform). */
 export interface Interactable {
@@ -68,6 +75,30 @@ export interface Interactable {
 /** How a character entity looks; views build a rig from it. */
 export interface Appearance {
   character: CharacterConfig;
+}
+
+/** A piece of the cabin the views draw and pick (woodpile, stove, calendar…). */
+export interface Prop {
+  id: PropId;
+}
+
+/** The woodstove's fire. `logs`/`lit` mirror the save; `heat` eases toward them. */
+export interface Hearth {
+  logs: number;
+  lit: boolean;
+  /** 0 (cold) – 1 (roaring): light, crackle and chimney smoke follow this. */
+  heat: number;
+}
+
+/** The pour-over station. */
+export interface Brewer {
+  /** Seconds of steam left after the last brew. */
+  steam: number;
+}
+
+/** Pine needles and dust on the floorboards, 0–1 (mirrors the save). */
+export interface Dust {
+  level: number;
 }
 
 /** The player-controlled entity (a tag). */
@@ -109,6 +140,10 @@ export interface Components {
   appearance: Appearance;
   player: Player;
   npc: NpcLoop;
+  prop: Prop;
+  hearth: Hearth;
+  brewer: Brewer;
+  dust: Dust;
 }
 
 export interface Resources {
@@ -124,10 +159,16 @@ export interface Resources {
   time: number;
   /** Seeded random numbers in [0, 1): keeps the simulation reproducible. */
   rand: () => number;
+  /** The in-world day (mirrors the save; a day passes when the player rests). */
+  day: number;
+  /** Split logs stacked at the woodpile (mirrors the save). */
+  firewood: number;
 }
 
+export type GreetReason = 'near' | 'tap' | 'react';
+
 export type GameEvent =
-  | { type: 'greet'; npc: Entity; name: string; line: string; reason: 'near' | 'tap' }
+  | { type: 'greet'; npc: Entity; name: string; line: string; reason: GreetReason }
   | { type: 'npc-arrived'; npc: Entity; stop: NpcStopId };
 
 export type ClearingWorld = EcsWorld<Components, Resources, GameEvent>;
@@ -160,6 +201,8 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     focus: null,
     time: 0,
     rand: seededRandom(1),
+    day: 1,
+    firewood: 0,
     ...res,
   });
 }

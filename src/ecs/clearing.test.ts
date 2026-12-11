@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
-import { CABIN_COLLIDERS, FLOOR, PLAYER_START, WOODPILE } from '../systems/layout';
+import { performChore } from '../systems/chores';
+import { createInterior } from '../systems/interior';
+import {
+  CABIN,
+  CABIN_COLLIDERS,
+  DOOR,
+  FLOOR,
+  insideCabin,
+  INTERIOR,
+  PLAYER_START,
+  PROPS,
+  WOODPILE,
+} from '../systems/layout';
+import { createInitialState } from '../systems/state';
 import {
   companionOf,
   createClearing,
@@ -13,7 +26,8 @@ import type { BoxCollider, GameEvent, Transform } from './components';
 import { STOPS, stopPoint } from './npcRoutes';
 import { CLEARING_SYSTEMS } from './systems';
 import { interact } from './systems/interaction';
-import { GREET_RADIUS } from './systems/npcLoop';
+import { fireHeat, startBrew, syncHousehold } from './interior';
+import { GREET_RADIUS, react } from './systems/npcLoop';
 import { SystemRunner, type Entity } from './world';
 
 const player: CharacterConfig = {
@@ -87,13 +101,36 @@ describe('player movement', () => {
     expect(p.heading).toBeCloseTo(Math.PI / 2, 1); // turned to face +X
   });
 
-  it('climbs the porch steps but cannot walk through the cabin', () => {
+  it('walks up the steps, in through the front door, and stops at the back wall', () => {
     const s = sim();
     s.c.world.res.intent.z = -1; // straight up the path toward the door
     s.run(8);
     const p = s.pos(s.c.player);
-    expect(p.y).toBeCloseTo(FLOOR, 2); // standing on the porch deck
+    expect(p.y).toBeCloseTo(FLOOR, 2); // on the floorboards
+    expect(insideCabin(p.x, p.z)).toBe(true);
+    expect(p.z).toBeGreaterThan(INTERIOR.minZ);
     for (const box of CABIN_COLLIDERS) expect(insideBox(p, box, 0)).toBe(false);
+  });
+
+  it('slides into the doorway when slightly off-centre', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, DOOR.x + 0.4, DOOR.z + 1.2);
+    s.c.world.res.intent.z = -1;
+    s.run(2);
+    expect(insideCabin(s.pos(s.c.player).x, s.pos(s.c.player).z)).toBe(true);
+  });
+
+  it('cannot walk through the cabin walls', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, CABIN.x + 1.8, DOOR.z + 1.2); // beside a front window
+    s.c.world.res.intent.z = -1;
+    s.run(3);
+    expect(insideCabin(s.pos(s.c.player).x, s.pos(s.c.player).z)).toBe(false);
+    teleport(s.c.world, s.c.player, CABIN.x, CABIN.z); // inside, then walk at the side wall
+    s.c.world.res.intent.z = 0;
+    s.c.world.res.intent.x = 1;
+    s.run(3);
+    expect(s.pos(s.c.player).x).toBeLessThan(INTERIOR.maxX);
   });
 
   it('stays inside the clearing bounds', () => {
@@ -133,23 +170,25 @@ describe('companion NPC loop', () => {
   /** Player parked well away from every route so they never interrupt. */
   const parked = (s: Sim) => teleport(s.c.world, s.c.player, 12, 10);
 
-  it('strolls porch → woodpile → clearing → pines → porch, pausing at each stop', () => {
+  it('strolls porch → stove → room → woodpile → clearing → pines → porch, pausing at each', () => {
     const s = sim();
     parked(s);
     const npc = spawnCompanion(s.c.world, friend, 'porch_view');
     const boxes = [...s.c.world.each('box')].map(([, b]) => b);
     let insideAny = false;
-    s.run(240, () => {
+    s.run(320, () => {
       const t = s.pos(npc);
       if (boxes.some((b) => insideBox(t, b, 0.05))) insideAny = true;
     });
     const arrivals = s.events.filter((e) => e.type === 'npc-arrived').map((e) => e.stop);
-    expect(arrivals.slice(0, 5)).toEqual([
+    expect(arrivals.slice(0, 7)).toEqual([
+      'stove_warmup',
+      'admire_interior',
       'woodpile_check',
       'clearing_stroll',
       'pine_edge',
       'porch_view',
-      'woodpile_check',
+      'stove_warmup',
     ]);
     expect(insideAny).toBe(false);
   });
@@ -276,5 +315,114 @@ describe('companion greetings', () => {
     });
     expect(minGap).toBeGreaterThan(0.6 - 0.02);
     expect(companionOf(s.c.world)).toBe(npc);
+  });
+});
+
+describe('cabin interior', () => {
+  const inside = (s: Sim, x: number, z: number) => teleport(s.c.world, s.c.player, x, z);
+
+  it('spawns every prop indoors except the woodpile', () => {
+    const s = sim();
+    for (const [id, e] of Object.entries(s.c.props)) {
+      const t = s.pos(e);
+      expect(insideCabin(t.x, t.z), id).toBe(id !== 'woodpile');
+    }
+  });
+
+  it('offers indoor chores only from inside the room', () => {
+    const s = sim();
+    const stove = s.c.props.stove;
+    // Right outside the wall, within reach as the crow flies: still nothing.
+    inside(s, PROPS.stove.x + 1.6, PROPS.stove.z);
+    s.run(0.1);
+    expect(s.c.world.res.focus).not.toBe(stove);
+    expect(interact(s.c.world, stove)).toEqual({ type: 'none' });
+    inside(s, PROPS.stove.x - 1.0, PROPS.stove.z + 0.3);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(stove);
+    expect(interact(s.c.world, stove)).toEqual({ type: 'chore', chore: 'tend-stove' });
+    expect(interact(s.c.world, s.c.woodpile)).toEqual({ type: 'none' }); // through the wall
+  });
+
+  it('maps each prop to its chore or action', () => {
+    const s = sim();
+    const near = (id: keyof typeof s.c.props) => {
+      const t = s.pos(s.c.props[id]);
+      inside(s, CABIN.x + (t.x - CABIN.x) * 0.5, CABIN.z + (t.z - CABIN.z) * 0.6);
+      return interact(s.c.world, s.c.props[id]);
+    };
+    expect(near('coffee')).toEqual({ type: 'chore', chore: 'brew-coffee' });
+    expect(near('broom')).toEqual({ type: 'chore', chore: 'sweep-floor' });
+    expect(near('calendar')).toEqual({ type: 'calendar' });
+    expect(near('bed')).toEqual({ type: 'rest' });
+  });
+
+  it('warms the fire up gently after it is lit, and keeps it lit (no timers)', () => {
+    const s = sim();
+    let state = { ...createInitialState(), cabin: { condition: 35, firewood: 4 } };
+    state = performChore(state, 'tend-stove').state; // lay a log
+    state = performChore(state, 'tend-stove').state; // light it
+    syncHousehold(s.c.world, state.interior, state.day);
+    expect(fireHeat(s.c.world)).toBe(0);
+    s.run(1);
+    const early = fireHeat(s.c.world);
+    expect(early).toBeGreaterThan(0.1);
+    s.run(10);
+    expect(fireHeat(s.c.world)).toBeGreaterThan(early);
+    s.run(300);
+    expect(fireHeat(s.c.world)).toBeCloseTo(0.45, 2); // one log: a small, steady fire
+  });
+
+  it('starts a loaded save warm, and lets the coffee steam fade', () => {
+    const interior = createInterior(3);
+    interior.stove = { logs: 3, lit: true };
+    const s = sim({ interior, day: 3 });
+    expect(fireHeat(s.c.world)).toBe(1);
+    expect(s.c.world.res.day).toBe(3);
+    startBrew(s.c.world);
+    s.run(20);
+    expect(s.c.world.get(s.c.props.coffee, 'brewer')?.steam).toBe(0);
+  });
+});
+
+describe('companion reactions', () => {
+  it('reacts warmly to the fire when in the room together', () => {
+    const s = sim();
+    const npc = spawnCompanion(s.c.world, friend, 'stove_warmup');
+    const at = s.pos(npc);
+    teleport(s.c.world, s.c.player, at.x - 1.2, at.z + 1.5);
+    s.run(4); // let the hello pass
+    s.events.length = 0;
+    expect(react(s.c.world, npc, 'fire-lit')).toBe(true);
+    const ev = s.c.world.drain().find((e) => e.type === 'greet');
+    expect(ev).toMatchObject({ reason: 'react', name: 'Rowan' });
+  });
+
+  it('does not hear chores through the walls or from far away', () => {
+    const s = sim();
+    const npc = spawnCompanion(s.c.world, friend, 'pine_edge');
+    teleport(s.c.world, s.c.player, PROPS.coffee.x + 1, PROPS.coffee.z); // inside
+    expect(react(s.c.world, npc, 'coffee')).toBe(false);
+    teleport(s.c.world, s.c.player, 12, 10); // outside, but far
+    expect(react(s.c.world, npc, 'coffee')).toBe(false);
+  });
+
+  it('suggests lighting a cold stove, and is happy by a lit one', () => {
+    const s = sim();
+    const npc = spawnCompanion(s.c.world, friend, 'stove_warmup');
+    const at = s.pos(npc);
+    teleport(s.c.world, s.c.player, at.x - 1.0, at.z + 1.2);
+    s.run(0.2);
+    const cold = s.events.find((e) => e.type === 'greet');
+    expect(cold?.type === 'greet' && cold.line).toMatch(/stove|fire/i);
+    expect(cold?.type === 'greet' && cold.line).toMatch(/light|chilly|could use/i);
+  });
+
+  it('does not greet the player through the cabin wall', () => {
+    const s = sim();
+    const npc = spawnCompanion(s.c.world, friend, 'stove_warmup');
+    teleport(s.c.world, s.c.player, CABIN.x + 3.5, PROPS.stove.z + 0.4); // outside the wall
+    s.run(1);
+    expect(s.events.some((e) => e.type === 'greet' && e.npc === npc)).toBe(false);
   });
 });

@@ -1,6 +1,14 @@
-import { greetingLine } from '../../systems/dialogue';
 import { nextStop } from '../../systems/companion';
-import { playerOf, type ClearingWorld, type NpcLoop, type Transform } from '../components';
+import { greetingLine, reactionLine, type ReactionReason } from '../../systems/dialogue';
+import { insideCabin } from '../../systems/layout';
+import {
+  playerOf,
+  type ClearingWorld,
+  type GreetReason,
+  type NpcLoop,
+  type Transform,
+} from '../components';
+import { fireLit } from '../interior';
 import { headingTo } from '../math';
 import { STOPS, stopPoint, type Point } from '../npcRoutes';
 import type { Entity } from '../world';
@@ -14,6 +22,8 @@ const GREET_COOLDOWN = 10;
 const ARRIVE = 0.35;
 /** Seconds without progress before skipping to the next route point. */
 const STUCK_SECONDS = 2.5;
+/** The companion hears (and reacts to) the player's chores within this distance… */
+const HEARING = 8;
 const LOOKAHEAD = 1.6;
 
 function routePoint(npc: NpcLoop): Point | undefined {
@@ -33,18 +43,45 @@ function setOff(npc: NpcLoop): void {
   npc.bestDist = Infinity;
 }
 
-/** Make the companion stop, face the player and say a line. */
-export function greet(world: ClearingWorld, e: Entity, reason: 'near' | 'tap'): void {
+/** Pause what they are doing, face the player and say `line`. */
+function speak(world: ClearingWorld, e: Entity, line: string, reason: GreetReason): void {
   const npc = world.get(e, 'npc');
-  const look = world.get(e, 'appearance');
   if (!npc) return;
   if (npc.mode !== 'greeting') npc.resume = npc.mode;
   npc.mode = 'greeting';
   npc.timer = GREET_SECONDS;
   npc.greetCooldown = GREET_COOLDOWN;
   npc.playerNear = true;
-  const line = greetingLine(npc.stop, npc.line++);
-  world.emit({ type: 'greet', npc: e, name: look?.character.name ?? 'Friend', line, reason });
+  const name = world.get(e, 'appearance')?.character.name ?? 'Friend';
+  world.emit({ type: 'greet', npc: e, name, line, reason });
+}
+
+/** Make the companion stop, face the player and say a line. */
+export function greet(world: ClearingWorld, e: Entity, reason: 'near' | 'tap'): void {
+  const npc = world.get(e, 'npc');
+  if (!npc) return;
+  speak(world, e, greetingLine(npc.stop, npc.line++, fireLit(world)), reason);
+}
+
+/** True if both stand on the same side of the cabin wall (both in, or both out). */
+function sameRoom(a: Transform, b: Transform): boolean {
+  return insideCabin(a.x, a.z) === insideCabin(b.x, b.z);
+}
+
+/**
+ * The companion reacts warmly to something cozy (a fire lit, coffee brewed…) if
+ * they can hear it: in the cabin together, or close by outside. Returns whether
+ * they did.
+ */
+export function react(world: ClearingWorld, e: Entity, reason: ReactionReason): boolean {
+  const npc = world.get(e, 'npc');
+  const t = world.get(e, 'transform');
+  const player = playerOf(world);
+  const p = player === undefined ? undefined : world.get(player, 'transform');
+  if (!npc || !t || !p || !sameRoom(t, p)) return false;
+  if (!insideCabin(t.x, t.z) && Math.hypot(t.x - p.x, t.z - p.z) > HEARING) return false;
+  speak(world, e, reactionLine(reason, npc.line++), 'react');
+  return true;
 }
 
 /**
@@ -91,7 +128,8 @@ export function npcLoopSystem(world: ClearingWorld, dt: number): void {
 
     // Proximity greeting, with hysteresis so it happens once per approach.
     if (p) {
-      const d = Math.hypot(p.x - t.x, p.z - t.z);
+      // Through a wall doesn't count: a closed room muffles hellos.
+      const d = sameRoom(p, t) ? Math.hypot(p.x - t.x, p.z - t.z) : Infinity;
       if (d > GREET_RESET) npc.playerNear = false;
       if (d < GREET_RADIUS && !npc.playerNear && npc.greetCooldown <= 0) greet(world, e, 'near');
       else if (d < GREET_RADIUS) npc.playerNear = true;
@@ -131,11 +169,19 @@ export function npcLoopSystem(world: ClearingWorld, dt: number): void {
         } else {
           npc.stuck += dt;
         }
-        const last = npc.leg >= STOPS[npc.stop].route.length - 1;
+        const route = STOPS[npc.stop].route;
+        const last = npc.leg >= route.length - 1;
+        // Skipping a blocked point is fine, unless it is the doorway: the point after
+        // it is on the other side of the wall, so wait for the way to clear instead.
+        const after = route[npc.leg + 1];
+        const canSkip = !last && !!after && insideCabin(after.x, after.z) === insideCabin(t.x, t.z);
+        // Someone standing right on the point (the player, say): close enough will do.
+        const nearEnough = dist < ARRIVE || (npc.stuck > STUCK_SECONDS && dist < 0.9);
+        if (npc.stuck > STUCK_SECONDS && !last && !canSkip && !nearEnough) npc.stuck = 0;
         if (
-          dist < ARRIVE ||
-          (npc.stuck > STUCK_SECONDS && !last) ||
-          npc.stuck > STUCK_SECONDS * 3
+          nearEnough ||
+          (npc.stuck > STUCK_SECONDS && canSkip) ||
+          (npc.stuck > STUCK_SECONDS * 3 && last)
         ) {
           if (last) {
             npc.mode = 'pausing';
@@ -143,6 +189,9 @@ export function npcLoopSystem(world: ClearingWorld, dt: number): void {
             const look = STOPS[npc.stop].lookAt;
             m.face = headingTo(t.x, t.z, look.x, look.z);
             world.emit({ type: 'npc-arrived', npc: e, stop: npc.stop });
+            // Settling in by a lit stove with the player in the room: say so.
+            if (npc.stop === 'stove_warmup' && fireLit(world) && p && insideCabin(p.x, p.z))
+              react(world, e, 'warm-arrival');
           } else {
             npc.leg++;
             npc.stuck = 0;

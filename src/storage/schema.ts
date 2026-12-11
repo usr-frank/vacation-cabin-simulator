@@ -4,6 +4,8 @@
 //   v1  { version: 1, day, money, cabin, guestbook }            Milestone 1
 //   v2  v1 + character                         { version: 2 }  Milestone 2
 //   v3  v2 + companion, `version` → `schemaVersion: 3`         Milestone 5
+//   v4  v3 + interior (woodstove, dust, today's chores,
+//       wall-calendar day)                    { schemaVersion: 4 } Milestone 6
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -11,8 +13,9 @@
 
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
+import { createInterior, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface GuestbookEntry {
   day: number;
@@ -48,8 +51,16 @@ export interface SaveV3 extends SaveBase {
   companion: CompanionSave | null;
 }
 
+export interface SaveV4 extends SaveBase {
+  schemaVersion: 4;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  /** The cabin room: stove, floor dust, today's chores and the wall calendar. */
+  interior: InteriorState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV3;
+export type SaveData = SaveV4;
 
 type Obj = Record<string, unknown>;
 
@@ -119,14 +130,34 @@ export function migrateV2toV3(v: SaveV2): SaveV3 {
   };
 }
 
+/**
+ * v3 → v4: the cabin became enterable. Older saves start with a cold stove, a
+ * dusty floor (the cabin still needs restoring) and the calendar on today.
+ */
+export function migrateV3toV4(v: SaveV3): SaveV4 {
+  return {
+    ...base(v),
+    schemaVersion: 4,
+    character: v.character ? { ...v.character } : null,
+    companion: v.companion
+      ? { character: { ...v.companion.character }, stop: v.companion.stop }
+      : null,
+    interior: createInterior(v.day),
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
   2: migrateV2toV3,
+  3: migrateV3toV4,
 };
 
-/** Validates a v3 save; repairs a companion that no longer suits the character. */
-function finalize(v: Obj): SaveV3 | undefined {
+/**
+ * Validates a current-version save: repairs a companion that no longer suits the
+ * character, and interior fields that are missing or out of range.
+ */
+function finalize(v: Obj): SaveData | undefined {
   if (!hasBase(v) || v['schemaVersion'] !== SCHEMA_VERSION) return undefined;
   const character = v['character'];
   if (character !== null && !isCharacterConfig(character)) return undefined;
@@ -140,6 +171,7 @@ function finalize(v: Obj): SaveV3 | undefined {
     schemaVersion: SCHEMA_VERSION,
     character: character === null ? null : { ...character },
     companion: character === null ? null : ensureCompanion(character, stored),
+    interior: sanitizeInterior(v['interior'], v['day'] as number),
   };
 }
 

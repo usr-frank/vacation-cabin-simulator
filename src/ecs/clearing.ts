@@ -1,9 +1,11 @@
-// Spawns the clearing's entities: static colliders, the woodpile, the player and
-// the companion. Pure: the engine passes in scenery data (tree positions) it placed.
+// Spawns the clearing's entities: static colliders, the cabin's props (woodpile,
+// stove, coffee, broom, calendar, bed), the player and the companion. Pure: the
+// engine passes in scenery data (tree positions) it placed.
 
 import type { CharacterConfig } from '../systems/character';
 import type { NpcStopId } from '../systems/companion';
-import { CABIN_COLLIDERS, heightAt, PLAYER_START, WOODPILE } from '../systems/layout';
+import { createInterior, type InteriorState } from '../systems/interior';
+import { CABIN_COLLIDERS, heightAt, PLAYER_START, STUMP } from '../systems/layout';
 import {
   createClearingEcs,
   mover,
@@ -12,6 +14,7 @@ import {
   type CircleCollider,
   type ClearingWorld,
 } from './components';
+import { spawnProps, type Props } from './interior';
 import { npcLoopAt, stopPoint } from './systems/npcLoop';
 import { STOPS } from './npcRoutes';
 import { headingTo } from './math';
@@ -25,12 +28,17 @@ export interface Clearing {
   world: ClearingWorld;
   player: Entity;
   woodpile: Entity;
+  props: Props;
 }
 
 export interface ClearingOptions {
   /** Tree trunks placed by the scenery (collide with bodies). */
   trees?: readonly CircleCollider[];
   seed?: number;
+  /** Household state from the save (stove, dust…), the in-world day and firewood. */
+  interior?: InteriorState;
+  day?: number;
+  firewood?: number;
 }
 
 export function createClearing(opts: ClearingOptions = {}): Clearing {
@@ -39,22 +47,9 @@ export function createClearing(opts: ClearingOptions = {}): Clearing {
   for (const box of CABIN_COLLIDERS) world.add(world.create(), 'box', { ...box });
   for (const tree of opts.trees ?? []) world.add(world.create(), 'circle', { ...tree });
 
-  // Chopping stump beside the pile.
-  world.add(world.create(), 'circle', { x: WOODPILE.x - 1.2, z: WOODPILE.z + 0.6, r: 0.36 });
-
-  const woodpile = world.create();
-  world.add(woodpile, 'transform', transformAt(WOODPILE.x, WOODPILE.z, WOODPILE.rotation));
-  world.add(woodpile, 'box', {
-    minX: WOODPILE.x - 0.8,
-    maxX: WOODPILE.x + 0.8,
-    minZ: WOODPILE.z - 0.8,
-    maxZ: WOODPILE.z + 0.8,
-  });
-  world.add(woodpile, 'interactable', {
-    label: 'woodpile',
-    reach: REACH,
-    action: { type: 'chore', chore: 'stack-firewood' },
-  });
+  world.add(world.create(), 'circle', { ...STUMP }); // chopping stump beside the pile
+  const day = opts.day ?? 1;
+  const props = spawnProps(world, opts.interior ?? createInterior(day), day, opts.firewood ?? 0);
 
   const player = world.create();
   world.add(player, 'player', true);
@@ -62,7 +57,7 @@ export function createClearing(opts: ClearingOptions = {}): Clearing {
   world.add(player, 'mover', mover(PLAYER_SPEED, 10, 11));
   world.add(player, 'body', { radius: BODY_RADIUS });
 
-  return { world, player, woodpile };
+  return { world, player, woodpile: props.woodpile, props };
 }
 
 /** Sets (or replaces) how the player looks. */

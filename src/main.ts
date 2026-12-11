@@ -8,9 +8,10 @@ import {
   spawnCompanion,
   teleport,
 } from './ecs/clearing';
+import { propOf, startBrew, syncHousehold } from './ecs/interior';
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
-import { greet } from './ecs/systems/npcLoop';
+import { greet, react } from './ecs/systems/npcLoop';
 import { SystemRunner } from './ecs/world';
 import { buildCharacter, prepareCharacter } from './engine/character/build';
 import { partSetStats } from './engine/character/parts';
@@ -22,11 +23,22 @@ import type { View } from './engine/view';
 import { createWorld } from './engine/world';
 import { exportSave, importSave, loadGame, saveGame } from './storage/save';
 import { defaultCharacter, randomCharacter, type CharacterConfig } from './systems/character';
-import { performChore } from './systems/chores';
+import { performChore, readCalendar, restUntilMorning, type ChoreEffect } from './systems/chores';
 import { ensureCompanion } from './systems/companion';
+import { calendarPage, checklist } from './systems/interior';
+import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
-import { setupMenu, showToast, ui } from './ui/hud';
+import { blink, setupMenu, showToast, ui } from './ui/hud';
+import {
+  calendarBody,
+  calendarTitle,
+  closeCard,
+  isCardOpen,
+  openCard,
+  restBody,
+  setupCard,
+} from './ui/paper';
 import { SpeechBubble } from './ui/speech';
 
 const audio = new AmbientAudio();
@@ -50,9 +62,66 @@ async function boot(): Promise<void> {
 
   const world = createWorld();
   // Simulation state lives in the ECS; the Three.js world above is only its view.
-  const clearing = createClearing({ trees: world.trees });
+  const clearing = createClearing({
+    trees: world.trees,
+    interior: state.interior,
+    day: state.day,
+    firewood: state.cabin.firewood,
+  });
   const runner = new SystemRunner(clearing.world, CLEARING_SYSTEMS);
   const speech = new SpeechBubble();
+
+  /** Applies a new save state: mirrors the household into the ECS and stores it. */
+  const commit = (next: GameState): void => {
+    state = next;
+    syncHousehold(clearing.world, state.interior, state.day, state.cabin.firewood);
+    persist(state);
+  };
+
+  /** The companion's warm reaction to something cozy, if they can hear it. */
+  const companionReacts = (effect: ChoreEffect): void => {
+    const npc = companionOf(clearing.world);
+    if (npc !== undefined) react(clearing.world, npc, effect);
+  };
+
+  const openCalendar = (): void => {
+    const read = readCalendar(state);
+    if (read.torn) commit(read.state);
+    const page = calendarPage(state.day);
+    input.setEnabled(false);
+    openCard(
+      calendarTitle(page),
+      calendarBody(page, checklist(state.interior.today), read.torn),
+      [{ label: 'Close', primary: true }],
+      () => input.setEnabled(true),
+    );
+  };
+
+  const offerRest = (): void => {
+    input.setEnabled(false);
+    openCard(
+      'Turn in for the night?',
+      restBody(),
+      [
+        { label: 'Not yet' },
+        {
+          label: 'Sleep until morning',
+          primary: true,
+          onClick: () => {
+            const morning = restUntilMorning(state);
+            blink(true);
+            // Swap the day while the screen is dark.
+            window.setTimeout(() => {
+              commit(morning.state);
+              showHudDay();
+              showToast(morning.message, true);
+            }, 900);
+          },
+        },
+      ],
+      () => input.setEnabled(true),
+    );
+  };
 
   const input = new InputController({
     element: canvas,
@@ -71,11 +140,18 @@ async function boot(): Promise<void> {
           break;
         case 'chore': {
           const chore = performChore(state, outcome.chore);
-          state = chore.state;
-          showToast(chore.message);
-          persist(state);
+          commit(chore.state);
+          showToast(chore.message, chore.paper);
+          if (outcome.chore === 'brew-coffee') startBrew(clearing.world);
+          if (chore.effect) companionReacts(chore.effect);
           break;
         }
+        case 'calendar':
+          openCalendar();
+          break;
+        case 'rest':
+          offerRest();
+          break;
         case 'greet': // the greeting arrives as an ECS event (speech bubble)
         case 'none':
           break;
@@ -83,6 +159,8 @@ async function boot(): Promise<void> {
     },
   });
   const game = new GameView(world, input, clearing, runner);
+  game.onRoomChange = () => blink();
+  setupCard();
   let active: View = game;
 
   /** Spawns or updates the companion to suit the player's character, and saves it. */
@@ -116,9 +194,13 @@ async function boot(): Promise<void> {
 
   const resizeActive = (): void => active.resize(window.innerWidth, window.innerHeight);
 
+  const showHudDay = (): void => {
+    ui.debug.textContent = `${backendName(renderer)} · day ${state.day} · ${seasonOf(state.day)}`;
+  };
+
   const showHud = (character: CharacterConfig): void => {
     ui.playerName.textContent = character.name;
-    ui.debug.textContent = `${backendName(renderer)} · day ${state.day} · ${seasonOf(state.day)}`;
+    showHudDay();
     ui.hud.hidden = false;
   };
 
@@ -172,6 +254,7 @@ async function boot(): Promise<void> {
   };
 
   setupMenu((action) => {
+    closeCard();
     switch (action) {
       case 'edit':
         openCreatorScreen(state.character ?? defaultCharacter(), true);
@@ -196,8 +279,7 @@ async function boot(): Promise<void> {
     if (!file) return;
     importSave(file)
       .then((loaded) => {
-        state = loaded;
-        persist(state);
+        commit(loaded);
         if (state.character) enterWorld(state.character);
         else openCreatorScreen(defaultCharacter(), false);
         showToast('Save imported.');
@@ -237,6 +319,10 @@ async function boot(): Promise<void> {
           const npc = companionOf(clearing.world);
           if (npc !== undefined) greet(clearing.world, npc, 'tap');
         },
+        prop: (id: Parameters<typeof propOf>[1]) => propOf(clearing.world, id),
+        props: PROPS,
+        inside: () => game.inside,
+        card: () => (isCardOpen() ? ui.cardTitle.textContent : null),
         creator: () => creator?.stage,
         characters: { build: buildCharacter, prepare: prepareCharacter, sets: partSetStats },
       },
@@ -248,6 +334,7 @@ async function boot(): Promise<void> {
       active.update(dt);
       if (active === game) {
         handleEvents();
+        audio.setMix(game.ambientMix());
         const speaker = speech.speaker;
         speech.update(dt, speaker === undefined ? undefined : game.headOnScreen(speaker));
       } else {
