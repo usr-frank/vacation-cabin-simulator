@@ -11,18 +11,20 @@
   "scripts": {
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "check:private": "node scripts/check-private.mjs --all",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "check:assets": "node scripts/check-assets.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",

@@ -18,6 +18,8 @@ CLAUDE.local.md
 *.p12
 
 # Dependencies & build output
+# Draco decoder, copied from three by vite.config.ts
+public/draco/
 node_modules/
 dist/
 dist-ssr/

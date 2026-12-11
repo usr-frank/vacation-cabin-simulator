@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: node scripts/check-private.mjs --all
+      - run: node scripts/check-assets.mjs
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

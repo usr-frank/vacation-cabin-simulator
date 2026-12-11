@@ -43,6 +43,7 @@ export class GameView implements View {
     private readonly world: World,
     private readonly input: InputController,
   ) {
+    this.position.set(world.playerStart.x, 0, world.playerStart.z);
     this.focus.copy(this.position).setY(CAM_HEIGHT);
   }
 
@@ -88,6 +89,9 @@ export class GameView implements View {
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
     this.collide();
+    // Step smoothly up onto the porch / steps.
+    const ground = this.world.heightAt(this.position.x, this.position.z);
+    this.position.y += (ground - this.position.y) * (1 - Math.exp(-14 * dt));
 
     const speed = Math.hypot(this.velocity.x, this.velocity.z);
     if (Math.hypot(wantX, wantZ) > 0.05) {
@@ -151,12 +155,15 @@ export class GameView implements View {
     }
     const r = Math.hypot(p.x, p.z);
     const max = this.world.boundsRadius;
-    if (r > max) p.multiplyScalar(max / r);
+    if (r > max) {
+      p.x *= max / r;
+      p.z *= max / r;
+    }
   }
 
   private updateCamera(dt: number): void {
     // Smoothly follow the character.
-    this.tmp.set(this.position.x, CAM_HEIGHT, this.position.z);
+    this.tmp.set(this.position.x, this.position.y + CAM_HEIGHT, this.position.z);
     this.focus.lerp(this.tmp, 1 - Math.exp(-10 * dt));
 
     const cp = Math.cos(this.camPitch);
