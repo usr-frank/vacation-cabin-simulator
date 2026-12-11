@@ -19,6 +19,8 @@ jobs:
           node-version: 22
       # Runs before npm install on purpose: zero dependencies.
       - run: node scripts/check-private.mjs --all
+      - name: README keeps the Play Live link
+        run: grep -q 'Play Live](https://usr-frank.github.io/vacation-cabin-simulator/)' README.md
 
   build:
     name: Typecheck, lint, build

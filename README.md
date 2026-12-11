@@ -1,5 +1,10 @@
 # Vacation Cabin Simulator
 
+### [▶ Play Live](https://usr-frank.github.io/vacation-cabin-simulator/)
+
+**https://usr-frank.github.io/vacation-cabin-simulator/**: open it in Safari on
+an iPhone or iPad, then tap **Share → Add to Home Screen** to play full screen.
+
 A cozy, browser-playable 3D first-person simulator: restore, maintain and live in
 a remote vacation cabin through four seasons, with an optional short-term rental
 loop of quirky guests, handwritten guestbook notes, and off-grid or luxury
@@ -77,11 +82,28 @@ details and AI-agent notes.
     as your real name or email. The deny-list never leaves your machine.
 - Run it by hand with `npm run check:private`.
 
+## 3D asset pipeline (Blender → `.glb`)
+
+Cabin, interior and prop models are made in Blender and exported as stylized,
+low-poly `.glb` files into `public/assets/`. They have to fit the iOS WebKit
+memory budget (under 150 MB of runtime assets):
+
+- **Compression:** export `.glb` with Draco (or Meshopt) compression on.
+- **Textures:**
+  - at most 1024×1024 for the cabin and terrain
+  - at most 512×512 for props
+  - prefer KTX2/Basis, and share texture atlases to cut draw calls
+- **Before export:**
+  - apply scale and rotation, with 1 Blender unit = 1 m
+  - put origins at the floor or base center
+- **Licensing:** only original, CC0, MIT or CC-BY assets. Record CC-BY
+  attribution in [CREDITS.md](CREDITS.md).
+
 ## Deployment
 
 Each push to `main` builds and deploys to GitHub Pages through
-`.github/workflows/deploy.yml`. One-time setup: **Settings → Pages → Source:
-GitHub Actions**.
+`.github/workflows/deploy.yml`. The live build is at the **Play Live** link at
+the top of this README. CI fails if that link is ever removed.
 
 ## License
 
