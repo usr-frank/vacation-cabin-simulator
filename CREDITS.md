@@ -9,9 +9,10 @@ assets must be listed here with author, source link and license.
 
 ## Assets
 
-| Asset                       | Author                                                  | Source    | License |
-| --------------------------- | ------------------------------------------------------- | --------- | ------- |
-| App icon (`public/icons/*`) | Project contributors                                    | This repo | MIT     |
-| Wind ambience               | Generated procedurally in code (`src/audio/ambient.ts`) | This repo | MIT     |
+| Asset                        | Author                                                   | Source    | License |
+| ---------------------------- | -------------------------------------------------------- | --------- | ------- |
+| App icon (`public/icons/*`)  | Project contributors                                     | This repo | MIT     |
+| Wind ambience                | Generated procedurally in code (`src/audio/ambient.ts`)  | This repo | MIT     |
+| Characters + fabric patterns | Generated procedurally in code (`src/engine/character/`) | This repo | MIT     |
 
 _No third-party 3D models, textures, fonts or audio files yet._

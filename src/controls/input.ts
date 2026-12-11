@@ -1,3 +1,5 @@
+import { capturePointer } from './pointer';
+
 // Unified input: floating left thumbstick + right-side drag-to-look on touch,
 // WASD + drag-to-look on desktop. No pointer lock required (iOS Safari has none).
 
@@ -34,6 +36,7 @@ export class InputController {
   private lookPtr: LookPointer | undefined;
   private readonly knob: HTMLElement | null;
   private readonly abort = new AbortController();
+  private enabled = true;
 
   constructor(private readonly opts: InputOptions) {
     this.knob = opts.joystick.querySelector<HTMLElement>('.joystick-knob');
@@ -43,9 +46,28 @@ export class InputController {
     el.addEventListener('pointermove', (e) => this.onMove(e), { signal });
     el.addEventListener('pointerup', (e) => this.onUp(e), { signal });
     el.addEventListener('pointercancel', (e) => this.onUp(e), { signal });
-    window.addEventListener('keydown', (e) => this.keys.add(e.code), { signal });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (this.enabled) this.keys.add(e.code);
+      },
+      { signal },
+    );
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
     window.addEventListener('blur', () => this.keys.clear(), { signal });
+  }
+
+  /** Disabled while another screen (e.g. the character creator) owns the canvas. */
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.keys.clear();
+      this.stick = undefined;
+      this.lookPtr = undefined;
+      this.state.move.x = this.state.move.y = 0;
+      this.state.look.x = this.state.look.y = 0;
+      this.opts.joystick.classList.remove('active');
+    }
   }
 
   /** Returns the current input and resets per-frame look deltas. */
@@ -70,7 +92,8 @@ export class InputController {
   }
 
   private onDown(e: PointerEvent): void {
-    this.opts.element.setPointerCapture(e.pointerId);
+    if (!this.enabled) return;
+    capturePointer(this.opts.element, e.pointerId);
     const leftHalf = e.clientX < window.innerWidth / 2;
     if (e.pointerType === 'touch' && leftHalf && !this.stick) {
       this.stick = { id: e.pointerId, originX: e.clientX, originY: e.clientY };

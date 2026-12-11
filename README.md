@@ -5,7 +5,7 @@
 **https://usr-frank.github.io/vacation-cabin-simulator/**: open it in Safari on
 an iPhone or iPad, then tap **Share → Add to Home Screen** to play full screen.
 
-A cozy, browser-playable 3D first-person simulator: restore, maintain and live in
+A cozy, browser-playable 3D third-person simulator: restore, maintain and live in
 a remote vacation cabin through four seasons, with an optional short-term rental
 loop of quirky guests, handwritten guestbook notes, and off-grid or luxury
 upgrades.
@@ -17,16 +17,41 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status:** early scaffold. You can walk around a greybox cabin clearing and tap
-> the woodpile to stack firewood. That's it for now.
+> **Status: Milestone 2, Character Creation + Third-Person View.**
+>
+> - On first launch you create your cabin keeper on a warmly lit turntable.
+> - Then you walk them around a greybox cabin clearing, where you can tap the
+>   woodpile to stack firewood.
+> - The **☰** menu lets you edit or recreate your character, and export or
+>   import your save.
+
+## Character creation
+
+A turntable preview you can swipe to spin, plus large tap-only controls (no
+keyboard needed):
+
+- **Body:** Male / Female
+- **Age:** Young Adult / Adult / Older Adult. This changes proportions and
+  details: older adults get reading glasses, a slight stoop and greying hair.
+- **Skin tone:** 8 natural swatches
+- **Haircut:** 6 styles (Short Crop, Swept Quiff, Curls, Bob, Long, Top Bun)
+- **Hair colour:** 6 colours
+- **Outfit:** Flannel & Jeans, Knit Sweater, Puffer Vest, Overalls, Fleece
+- **Name:** pick one of 10 cozy names
+
+Characters are built from modular, stylized Three.js parts (about 5.6k–9.1k
+triangles, depending on the options). Each slot (body, face, hair, outfit) hangs off a named rig pivot,
+so it can be swapped for a baked Blender `.glb` part under 10k triangles later.
+Your character is saved in IndexedDB with the rest of your save.
 
 ## Controls
 
 | Action   | Touch                           | Desktop             |
 | -------- | ------------------------------- | ------------------- |
 | Move     | Floating thumbstick (left half) | `WASD` / arrow keys |
-| Look     | Drag on the right half          | Click and drag      |
-| Interact | Tap an object                   | Click an object     |
+| Camera   | Drag on the right half (orbit)  | Click and drag      |
+| Interact | Tap a glowing object up close   | Click it up close   |
+| Menu     | **☰** button, top left         | Same                |
 
 ## Tech stack
 
@@ -59,12 +84,13 @@ Safari on a phone on the same Wi-Fi.
 ├── public/              # PWA manifest, icons, future CC0 assets
 ├── scripts/             # repo tooling (check-private.mjs)
 └── src/
-    ├── engine/          # renderer, world, player camera, render loop
-    ├── controls/        # touch thumbstick, drag-to-look, WASD, tap raycasting
-    ├── systems/         # pure, serializable game state and rules (no Three.js)
+    ├── engine/          # renderer, world, third-person game view, creator stage
+    │   └── character/   # modular procedural character rig + fabric patterns
+    ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
+    ├── systems/         # pure, serializable game state, character data, rules
     ├── audio/           # Web Audio unlock + procedural ambience
     ├── storage/         # IndexedDB save/load + JSON export/import
-    └── ui/              # HTML/CSS HUD
+    └── ui/              # HTML/CSS HUD, menu, character creator
 ```
 
 ## Privacy: this repo is public

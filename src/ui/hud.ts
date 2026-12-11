@@ -13,7 +13,30 @@ export const ui = {
   start: byId<HTMLElement>('start'),
   enter: byId<HTMLButtonElement>('enter'),
   startError: byId<HTMLParagraphElement>('start-error'),
+  creator: byId<HTMLElement>('creator'),
+  menuButton: byId<HTMLButtonElement>('menu-button'),
+  menu: byId<HTMLDivElement>('menu'),
+  importFile: byId<HTMLInputElement>('import-file'),
+  playerName: byId<HTMLParagraphElement>('player-name'),
 };
+
+export type MenuAction = 'edit' | 'new' | 'export' | 'import' | 'close';
+
+/** Small HUD menu (top-left). */
+export function setupMenu(onAction: (action: MenuAction) => void): void {
+  const setOpen = (open: boolean): void => {
+    ui.menu.hidden = !open;
+    ui.menuButton.setAttribute('aria-expanded', String(open));
+  };
+  ui.menuButton.addEventListener('click', () => setOpen(ui.menu.hidden !== false));
+  ui.menu.addEventListener('click', (e) => {
+    const target = e.target instanceof HTMLElement ? e.target.closest('button') : null;
+    const action = target?.dataset['action'] as MenuAction | undefined;
+    if (!action) return;
+    setOpen(false);
+    onAction(action);
+  });
+}
 
 let toastTimer = 0;
 export function showToast(message: string): void {

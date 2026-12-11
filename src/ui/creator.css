@@ -1,0 +1,294 @@
+/* Character creator — iOS-first: ≥44px targets, safe areas, no keyboard. */
+
+.creator {
+  --panel-bg: rgb(36 27 22 / 0.9);
+  --line: rgb(246 239 225 / 0.14);
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none; /* let swipes reach the 3D canvas */
+}
+
+.creator-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 35%, transparent 45%, rgb(10 6 4 / 0.55) 100%);
+}
+
+.creator-banner {
+  position: absolute;
+  top: max(0.9rem, env(safe-area-inset-top));
+  left: max(1.2rem, env(safe-area-inset-left));
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.45);
+}
+
+.creator-kicker {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.creator-name {
+  margin: 0.1rem 0 0;
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  font-weight: 700;
+  color: #ffe9c7;
+}
+
+.creator-hint {
+  display: inline-block;
+  margin: 0.4rem 0 0;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgb(0 0 0 / 0.3);
+  opacity: 0.8;
+}
+
+.creator-panel {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.35);
+}
+
+@media (orientation: landscape) {
+  .creator-panel {
+    left: auto;
+    top: 0;
+    width: min(430px, 48vw);
+    height: auto;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 22px 0 0 22px;
+    padding-top: env(safe-area-inset-top);
+    padding-left: 0;
+  }
+}
+
+.creator-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  padding: 0.6rem 0.75rem 0.4rem;
+}
+
+.creator-tab {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.creator-tab[aria-selected='true'] {
+  background: rgb(246 239 225 / 0.12);
+  opacity: 1;
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.creator-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 0.2rem 1rem 0.8rem;
+}
+
+.creator-group + .creator-group {
+  margin-top: 0.9rem;
+}
+
+.creator-group h3 {
+  margin: 0.4rem 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.creator button {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Segmented choices (Body, Age). */
+.seg {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.seg-btn {
+  flex: 1;
+  min-height: 46px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.seg-btn[aria-checked='true'] {
+  background: var(--accent);
+  color: #2a1a0c;
+}
+
+/* Colour swatches. */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.25);
+  background: var(--swatch);
+  box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.18);
+  position: relative;
+}
+
+.swatch[aria-checked='true'] {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Cards (hair, outfit, names). */
+.cards {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cards-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.cards-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.cards-names {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.card,
+.chip {
+  min-height: 56px;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgb(246 239 225 / 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.chip {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.card-outfit {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  text-align: left;
+}
+
+.card[aria-checked='true'],
+.chip[aria-checked='true'] {
+  border-color: var(--accent);
+  background: rgb(224 164 88 / 0.2);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.hair-icon {
+  width: 38px;
+  height: 38px;
+}
+
+.ic-skin {
+  fill: var(--skin);
+}
+
+.ic-hair {
+  fill: var(--hair);
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 0.6;
+}
+
+.outfit-dots {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.outfit-dots i {
+  display: block;
+  width: 26px;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--c);
+  box-shadow: inset 0 -3px 4px rgb(0 0 0 / 0.2);
+}
+
+/* Footer actions. */
+.creator-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem max(0.75rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.btn {
+  min-height: 50px;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+}
+
+.btn-ghost {
+  background: rgb(246 239 225 / 0.1);
+  color: inherit;
+}
+
+.btn-primary {
+  flex: 1;
+  background: var(--accent);
+  color: #2a1a0c;
+  font-size: 1.1rem;
+}

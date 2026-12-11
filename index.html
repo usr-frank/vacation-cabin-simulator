@@ -22,14 +22,38 @@
 
     <div id="hud" class="hud" hidden>
       <div id="joystick" class="joystick" aria-hidden="true"><div class="joystick-knob"></div></div>
+      <button
+        id="menu-button"
+        class="menu-button"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="menu"
+        aria-label="Menu"
+      >
+        <span aria-hidden="true"></span>
+      </button>
+      <p id="player-name" class="player-name"></p>
+      <div id="menu" class="menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-action="edit">Edit character</button>
+        <button type="button" role="menuitem" data-action="new">New character</button>
+        <button type="button" role="menuitem" data-action="export">Export save</button>
+        <button type="button" role="menuitem" data-action="import">Import save</button>
+        <button type="button" role="menuitem" data-action="close">Close</button>
+      </div>
+      <input id="import-file" type="file" accept="application/json,.json" hidden />
       <p id="toast" class="toast" role="status" aria-live="polite"></p>
       <p id="debug" class="debug"></p>
     </div>
 
+    <section id="creator" class="creator" aria-label="Character creation" hidden></section>
+
     <main id="start" class="start">
       <h1>Vacation Cabin Simulator</h1>
-      <p>Left thumb to walk · drag right side to look · tap glowing things to interact.</p>
-      <p class="desktop-hint">Desktop: WASD to move · drag to look · click to interact.</p>
+      <p>
+        Left thumb to walk · drag right side to turn the camera · tap glowing things to interact.
+      </p>
+      <p class="desktop-hint">Desktop: WASD to move · drag to orbit · click to interact.</p>
       <button id="enter" type="button">Enter Cabin</button>
       <p id="start-error" class="error" hidden></p>
     </main>

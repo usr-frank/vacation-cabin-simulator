@@ -155,3 +155,92 @@ body {
   font-size: 0.75rem;
   opacity: 0.6;
 }
+
+.menu-button,
+.menu button {
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.menu-button {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  left: max(0.6rem, env(safe-area-inset-left));
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(29 22 18 / 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+}
+
+.menu-button span,
+.menu-button span::before,
+.menu-button span::after {
+  display: block;
+  width: 20px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  position: relative;
+}
+
+.menu-button span::before,
+.menu-button span::after {
+  content: '';
+  position: absolute;
+}
+
+.menu-button span::before {
+  top: -7px;
+}
+
+.menu-button span::after {
+  top: 7px;
+}
+
+.player-name {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  left: calc(max(0.6rem, env(safe-area-inset-left)) + 58px);
+  margin: 0;
+  line-height: 48px;
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.5);
+}
+
+.menu {
+  position: absolute;
+  top: calc(max(0.6rem, env(safe-area-inset-top)) + 56px);
+  left: max(0.6rem, env(safe-area-inset-left));
+  min-width: 210px;
+  padding: 0.4rem;
+  border-radius: 16px;
+  background: rgb(36 27 22 / 0.94);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+  display: grid;
+  gap: 0.15rem;
+}
+
+.menu button {
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.menu button:active {
+  background: rgb(246 239 225 / 0.12);
+}

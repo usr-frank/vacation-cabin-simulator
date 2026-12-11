@@ -1,4 +1,4 @@
-import { isGameState, type GameState } from '../systems/state';
+import { migrateSave, type GameState } from '../systems/state';
 
 const DB_NAME = 'vacation-cabin-simulator';
 const STORE = 'saves';
@@ -35,7 +35,7 @@ export async function saveGame(state: GameState): Promise<void> {
 
 export async function loadGame(): Promise<GameState | undefined> {
   const raw = await tx<unknown>('readonly', (s) => s.get(SLOT));
-  return isGameState(raw) ? raw : undefined;
+  return migrateSave(raw);
 }
 
 /** Download the save as a JSON file (the user's own backup; never uploaded anywhere). */
@@ -51,6 +51,7 @@ export function exportSave(state: GameState): void {
 
 export async function importSave(file: File): Promise<GameState> {
   const parsed: unknown = JSON.parse(await file.text());
-  if (!isGameState(parsed)) throw new Error('Not a valid Vacation Cabin Simulator save file.');
-  return parsed;
+  const state = migrateSave(parsed);
+  if (!state) throw new Error('Not a valid Vacation Cabin Simulator save file.');
+  return state;
 }
