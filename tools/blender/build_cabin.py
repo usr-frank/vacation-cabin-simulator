@@ -52,7 +52,15 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
 def parse_args() -> argparse.Namespace:
-    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
+    # Inside Blender (`Blender -b -P script.py -- --opt`), sys.argv holds
+    # Blender's own flags: only what follows "--" is ours. As a plain Python
+    # script (pip `bpy`), everything after the script name is ours.
+    if "--" in sys.argv:
+        argv = sys.argv[sys.argv.index("--") + 1 :]
+    elif os.path.basename(sys.argv[0]).lower().startswith("blender"):
+        argv = []
+    else:
+        argv = sys.argv[1:]
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", default=os.path.join(REPO_ROOT, "public", "assets", "cabin.glb"))
     p.add_argument("--size", type=int, default=1024)

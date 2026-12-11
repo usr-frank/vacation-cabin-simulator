@@ -2,7 +2,7 @@ import { PerspectiveCamera, Ray, Vector3, type Object3D } from 'three/webgpu';
 import { pickInteractable, type Pick } from '../controls/interact';
 import type { InputController } from '../controls/input';
 import type { CharacterConfig } from '../systems/character';
-import { buildCharacter, type CharacterRig } from './character/build';
+import { CharacterMount, type CharacterRig } from './character/build';
 import type { View } from './view';
 import type { World } from './world';
 
@@ -27,7 +27,10 @@ export interface TapResult {
 export class GameView implements View {
   readonly camera = new PerspectiveCamera(60, 1, 0.1, 220);
   readonly position = new Vector3(0, 0, 2);
-  private rig: CharacterRig | undefined;
+  private readonly character = new CharacterMount((rig) => {
+    this.world.scene.add(rig.root);
+    this.syncRig();
+  });
   private heading = Math.PI; // facing the cabin (-Z)
   private readonly velocity = new Vector3();
   private camYaw = 0;
@@ -52,10 +55,12 @@ export class GameView implements View {
   }
 
   setCharacter(config: CharacterConfig): void {
-    this.rig?.dispose();
-    this.rig = buildCharacter(config);
-    this.world.scene.add(this.rig.root);
-    this.syncRig();
+    this.character.set(config);
+  }
+
+  /** The character currently shown (for tests and debugging). */
+  get characterRig(): CharacterRig | undefined {
+    return this.character.current;
   }
 
   /** Called by the input controller's tap handler. */
@@ -100,7 +105,7 @@ export class GameView implements View {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // shortest way round
       this.heading += diff * (1 - Math.exp(-TURN_RATE * dt));
     }
-    this.rig?.update(dt, Math.min(1, speed / WALK_SPEED));
+    this.character.update(dt, speed);
     this.syncRig();
 
     this.updateCamera(dt);
@@ -115,9 +120,10 @@ export class GameView implements View {
   }
 
   private syncRig(): void {
-    if (!this.rig) return;
-    this.rig.root.position.copy(this.position);
-    this.rig.root.rotation.y = this.heading;
+    const rig = this.character.current;
+    if (!rig) return;
+    rig.root.position.copy(this.position);
+    rig.root.rotation.y = this.heading;
   }
 
   private collide(): void {

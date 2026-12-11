@@ -1,6 +1,8 @@
 import './ui/hud.css';
 import { AmbientAudio } from './audio/ambient';
 import { InputController } from './controls/input';
+import { buildCharacter, prepareCharacter } from './engine/character/build';
+import { partSetStats } from './engine/character/parts';
 import { CreatorStage, type ScreenInset } from './engine/creatorStage';
 import { GameView } from './engine/game';
 import { startLoop } from './engine/loop';
@@ -24,6 +26,8 @@ async function boot(): Promise<void> {
   const renderer = await createRenderer(ui.app);
   const canvas = renderer.domElement;
   let state: GameState = (await loadGame().catch(() => undefined)) ?? createInitialState();
+  // Start fetching the first character's Blender parts while the world is built.
+  const firstCharacter = prepareCharacter(state.character ?? defaultCharacter());
 
   const world = createWorld();
   const input = new InputController({
@@ -72,8 +76,8 @@ async function boot(): Promise<void> {
   };
 
   const enterWorld = (character: CharacterConfig): void => {
+    game.setCharacter(character); // before closing the creator, so shared parts stay loaded
     closeCreator();
-    game.setCharacter(character);
     active = game;
     input.setEnabled(true);
     resizeActive();
@@ -140,6 +144,10 @@ async function boot(): Promise<void> {
     resizeActive();
   });
 
+  // Give the parts a moment so the first character appears in its Blender look;
+  // after that the procedural fallback stands in until they arrive.
+  await Promise.race([firstCharacter, new Promise((resolve) => setTimeout(resolve, 4000))]);
+
   // First launch → character creation; afterwards straight into the clearing.
   ui.start.hidden = true;
   if (state.character) enterWorld(state.character);
@@ -147,7 +155,16 @@ async function boot(): Promise<void> {
 
   if (import.meta.env.DEV) {
     // Dev-only hook for automated smoke tests; stripped from production builds.
-    Object.assign(window, { __cabin: { game, world, getState: () => state } });
+    Object.assign(window, {
+      __cabin: {
+        game,
+        world,
+        renderer,
+        getState: () => state,
+        creator: () => creator?.stage,
+        characters: { build: buildCharacter, prepare: prepareCharacter, sets: partSetStats },
+      },
+    });
   }
 
   startLoop(

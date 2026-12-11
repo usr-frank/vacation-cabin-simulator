@@ -17,10 +17,13 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 3, Cabin Exterior + Golden-Hour Clearing.**
+> **Status: Milestone 4, Blender Characters + Living Animation.**
 >
-> - On first launch you create your cabin keeper on a warmly lit turntable.
+> - On first launch you create your cabin keeper on a rim-lit turntable. They
+>   are built from Blender-authored stylized parts, and they breathe, shift
+>   their weight and glance around.
 > - Then you walk them up a dirt path to a timber A-frame cabin at golden hour.
+>   The walk cycle keeps pace with the thumbstick or keys.
 >   It has glowing windows, a flickering porch lantern, chimney smoke and pines
 >   that sway in the wind.
 > - You can climb the steps onto the porch and tap the woodpile to stack
@@ -58,10 +61,50 @@ keyboard needed):
 - **Outfit:** Flannel & Jeans, Knit Sweater, Puffer Vest, Overalls, Fleece
 - **Name:** pick one of 10 cozy names
 
-Characters are built from modular, stylized Three.js parts (about 5.6k–9.1k
-triangles, depending on the options). Each slot (body, face, hair, outfit) hangs off a named rig pivot,
-so it can be swapped for a baked Blender `.glb` part under 10k triangles later.
 Your character is saved in IndexedDB with the rest of your save.
+
+### Parts
+
+- **Blender-authored parts:** characters are assembled from modular, stylized
+  parts in `public/assets/characters/`, one Draco `.glb` per set:
+  - `body.glb`: male and female bodies, with face, hands, bare arms and glasses
+  - `hair.glb`: the 6 haircuts
+  - `outfit_*.glb`: one file per outfit, with collars, cuffs, pockets, folds
+    and boots
+- **Atlases:** each set shares one 512² atlas (colour with baked ambient
+  occlusion) plus a baked normal map. Skin, brow and hair materials are tinted
+  at runtime, so every skin tone and hair colour reuses the same textures.
+- **Triangle budget:** all 180 body × age × hair × outfit combinations measure
+  between 5,392 and 8,024 triangles, under the 10,000 cap.
+
+| Set    | Triangles                                                                 |
+| ------ | ------------------------------------------------------------------------- |
+| Body   | male 1,904 · female 1,984 (+320 bare arms, +352 glasses)                  |
+| Hair   | crop 676 · swept 676 · bob 780 · long 948 · bun 964 · curls 2,416         |
+| Outfit | overalls 2,648 · knit 2,812 · puffer 2,924 · fleece 3,040 · flannel 3,272 |
+
+- **Rig:** a light rig with no skinning. Each part hangs off a named socket
+  (`hips`, `spine`, `head`, `armL/R`, `foreL/R`, `legL/R`, `shinL/R`), so
+  elbows and knees bend and the chest breathes.
+- **Fallback:** if a set hasn't been exported, or fails to load, that slot
+  falls back to the code-built procedural part, so the game always has a
+  character.
+- **Memory:** sets are reference-counted and shared between the creator and
+  the game. At most two unused sets stay cached; older ones are disposed.
+  Swapping options frees every replaced mesh, material clone and texture; a
+  repeated swap test keeps GPU geometry and texture counts flat.
+
+### Animation
+
+- **Idle:** gentle breathing in the chest and shoulders, a slow shift of
+  weight, and small head glances.
+- **Walk:** the cycle advances with distance travelled, so feet don't slide at
+  any thumbstick speed. It adds bent knees and elbows, opposite arm swing,
+  hip sway and twist, and a little bob and lean. It blends smoothly into and
+  out of idle.
+
+The creator pedestal uses two warm rim lights and a low bounce light so skin
+tones, hair silhouettes and fabric textures stand out on a phone screen.
 
 ## Controls
 
@@ -91,7 +134,7 @@ npm run typecheck    # tsc --noEmit
 npm run lint         # ESLint + Prettier check
 npm run build        # production build to dist/
 npm run preview      # serve the production build
-npm run check:assets # mobile asset budget (Draco, texture sizes, RAM)
+npm run check:assets # mobile asset budget (Draco, textures, RAM, character tris)
 ```
 
 To test on an iPhone, run `npm run dev` and open the printed `Network:` URL in
@@ -103,13 +146,14 @@ Safari on a phone on the same Wi-Fi.
 ├── .github/workflows/   # CI (privacy guard, typecheck, lint, build) + Pages deploy
 ├── .githooks/           # pre-commit privacy guard
 ├── public/              # PWA manifest, icons
-│   └── assets/          # Draco .glb models (cabin.glb)
+│   └── assets/          # Draco .glb models (cabin.glb, characters/*.glb)
 ├── scripts/             # repo tooling (check-private.mjs, check-assets.mjs)
 ├── tools/blender/       # Blender scripts that generate the .glb assets
 └── src/
     ├── engine/          # renderer, world, third-person game view, creator stage,
     │   │                # GLTF/Draco loader (assets.ts), disposal helpers
-    │   ├── character/   # modular procedural character rig + fabric patterns
+    │   ├── character/   # socket rig, .glb part sets + cache, animation,
+    │   │                # procedural fallback parts and fabric patterns
     │   └── environment/ # sky + sun, ground, forest, cabin, smoke, shared layout
     ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
     ├── systems/         # pure, serializable game state, character data, rules
@@ -160,6 +204,33 @@ save an editable `.blend`. Blender's own app ships the Draco library. The pip
 Draco; the script then stops and prints a one-line
 `npx @gltf-transform/cli draco` command that compresses the file.
 
+### Rebuild the character parts
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_character_parts.py
+```
+
+This takes about a minute and writes the 7 part sets to
+`public/assets/characters/`. For each set it:
+
+1. models every variant around the rig's named sockets, in metres
+2. unwraps all the variants into one shared UV layout
+3. bakes a 512² atlas: colour with ambient occlusion multiplied in, plus a
+   tangent-space normal map
+4. prints per-variant triangle counts, and exports a Draco `.glb`
+
+Options:
+
+- `-- --sets body,hair` rebuilds only some sets; the names are `body`, `hair`,
+  `flannel`, `knit`, `puffer`, `overalls` and `fleece`
+- `-- --size 256` gives smaller atlases (512 is the maximum)
+- `-- --samples 48` sets the bake quality
+- `-- --blend parts.blend` also saves an editable `.blend`
+
+The script fails if any combination could reach 10,000 triangles. As with the
+cabin, it prints a `gltf-transform draco` command if your Blender build has no
+Draco.
+
 ### Loading
 
 `src/engine/assets.ts` loads models with GLTFLoader and DRACOLoader. The Draco
@@ -175,7 +246,11 @@ when it is removed.
 
 - any `.glb` is not Draco-compressed, or references external images
 - a texture is over 1024×1024 (cabin and terrain), or over 512×512 for
-  anything under `public/assets/props/`
+  anything under `public/assets/props/` or `public/assets/characters/`
+- the heaviest body, hair and outfit variants under
+  `public/assets/characters/` add up to 10,000 triangles or more. This is a
+  worst case that assumes every optional part is shown; it is currently
+  8,344.
 - the estimated runtime memory of everything in `public/assets/` passes
   150 MB, the iOS WebKit budget
 

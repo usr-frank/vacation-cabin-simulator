@@ -14,7 +14,7 @@ import {
 } from 'three/webgpu';
 import { capturePointer } from '../controls/pointer';
 import type { CharacterConfig } from '../systems/character';
-import { buildCharacter, type CharacterRig } from './character/build';
+import { CharacterMount, type CharacterRig } from './character/build';
 import { ResourceBag } from './disposal';
 import type { View } from './view';
 
@@ -39,7 +39,10 @@ export class CreatorStage implements View {
   readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 40);
   private readonly bag = new ResourceBag();
   private readonly turntable = new Group();
-  private rig: CharacterRig | undefined;
+  private readonly character = new CharacterMount((rig) => {
+    rig.root.position.y = 0.1;
+    this.turntable.add(rig.root);
+  });
   private yaw = 0.45;
   private velocity = 0;
   private drag: { id: number; x: number; t: number } | undefined;
@@ -81,9 +84,10 @@ export class CreatorStage implements View {
     this.turntable.add(pedestal, rug, trim);
     s.add(this.turntable);
 
-    // Cozy lighting: warm key, soft fill, cool rim, and a fireplace glow.
-    s.add(new HemisphereLight('#ffe6cc', '#3a2a20', 1.1));
-    const key = new DirectionalLight('#ffd3a3', 2.8);
+    // Cozy lighting: warm key, soft fill, a fireplace glow, and two warm rim lights
+    // behind the pedestal that outline hair, shoulders and fabric against the dark room.
+    s.add(new HemisphereLight('#fff0e0', '#3a2a20', 1.05));
+    const key = new DirectionalLight('#ffe2c2', 2.7);
     key.position.set(1.4, 4.5, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -95,20 +99,27 @@ export class CreatorStage implements View {
     key.shadow.camera.far = 10;
     key.shadow.bias = -0.0005;
     key.shadow.normalBias = 0.02;
-    const rim = new DirectionalLight('#a9c6ff', 1.6);
-    rim.position.set(-3, 2.6, -3);
+    const rimL = new DirectionalLight('#ffb36b', 3.2);
+    rimL.position.set(-2.6, 2.4, -3.2);
+    const rimR = new DirectionalLight('#ffc98f', 2.4);
+    rimR.position.set(2.8, 1.6, -3);
     const fire = new PointLight('#ff8a3d', 7, 7, 2);
     fire.position.set(-2.2, 0.9, 1.4);
-    s.add(key, rim, fire);
+    // A soft warm bounce off the rug, lifting faces and the undersides of hair.
+    const bounce = new PointLight('#ffb27a', 1.6, 2.4, 2);
+    bounce.position.set(0, 0.25, 0.75);
+    s.add(key, rimL, rimR, fire, bounce);
 
     this.listen();
   }
 
   setCharacter(config: CharacterConfig): void {
-    this.rig?.dispose();
-    this.rig = buildCharacter(config);
-    this.rig.root.position.y = 0.1;
-    this.turntable.add(this.rig.root);
+    this.character.set(config);
+  }
+
+  /** The character currently shown (for tests and debugging). */
+  get characterRig(): CharacterRig | undefined {
+    return this.character.current;
   }
 
   update(dt: number): void {
@@ -117,7 +128,7 @@ export class CreatorStage implements View {
       this.velocity *= Math.exp(-3.5 * dt);
     }
     this.turntable.rotation.y = this.yaw;
-    this.rig?.update(dt, 0);
+    this.character.update(dt, 0);
   }
 
   /**
@@ -143,7 +154,7 @@ export class CreatorStage implements View {
 
   dispose(): void {
     this.abort.abort();
-    this.rig?.dispose();
+    this.character.dispose();
     this.bag.dispose();
   }
 
