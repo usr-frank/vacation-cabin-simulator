@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks commits that would leak private material into this PUBLIC repo.
+# Installed automatically by `npm install` (sets core.hooksPath=.githooks).
+exec node scripts/check-private.mjs --staged
