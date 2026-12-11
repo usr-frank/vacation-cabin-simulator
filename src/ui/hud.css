@@ -147,6 +147,48 @@ body {
   opacity: 1;
 }
 
+/* Companion speech bubble: follows their head, never blocks taps or movement. */
+.speech {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: min(17rem, 70vw);
+  padding: 0.55rem 0.8rem 0.6rem;
+  border-radius: 0.9rem;
+  background: rgb(255 248 236 / 0.94);
+  color: #3a2618;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  box-shadow: 0 0.35rem 1.2rem rgb(0 0 0 / 0.28);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.speech.show {
+  opacity: 1;
+}
+
+.speech::after {
+  content: '';
+  position: absolute;
+  left: var(--tail, 50%);
+  bottom: -0.45rem;
+  translate: -50% 0;
+  border: 0.5rem solid transparent;
+  border-bottom: 0;
+  border-top-color: rgb(255 248 236 / 0.94);
+}
+
+.speech-name {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #a4572a;
+}
+
 .debug {
   position: absolute;
   top: max(0.5rem, env(safe-area-inset-top));

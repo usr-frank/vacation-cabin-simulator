@@ -17,8 +17,8 @@ import {
 import { float, instanceIndex, positionLocal, sin, time, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ResourceBag } from '../disposal';
-import type { CircleCollider } from '../world';
-import { CABIN, PATH_BRANCH, PATH_MAIN, WOODPILE } from './layout';
+import type { CircleCollider } from '../../ecs/components';
+import { CABIN, PATH_BRANCH, PATH_MAIN, WOODPILE } from '../../systems/layout';
 
 const CANOPY_HEIGHT = 5.2;
 

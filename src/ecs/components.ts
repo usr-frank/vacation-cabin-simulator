@@ -1,0 +1,170 @@
+// Pure data components, resources and events for the clearing simulation.
+// Only serializable primitives and plain objects: Three.js objects live in src/engine/.
+
+import type { CharacterConfig } from '../systems/character';
+import type { ChoreId } from '../systems/chores';
+import type { NpcStopId } from '../systems/companion';
+import { EcsWorld, type Entity } from './world';
+
+/** Position on the ground (metres, Y up) and facing (radians; 0 faces +Z). */
+export interface Transform {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  /** Values at the previous fixed step, for smooth interpolation in views. */
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  prevHeading: number;
+}
+
+/** Walks with eased acceleration and turns to face where it is going. */
+export interface Mover {
+  /** Top speed, m/s. */
+  maxSpeed: number;
+  accel: number;
+  turnRate: number;
+  /** Desired velocity this step (m/s), set by the player-control or NPC system. */
+  wantX: number;
+  wantZ: number;
+  vx: number;
+  vz: number;
+  /** Current horizontal speed, m/s (drives the walk animation). */
+  speed: number;
+  /** Heading to turn toward while standing still, or null to keep facing. */
+  face: number | null;
+}
+
+/** A moving body that collides with the static colliders and other bodies. */
+export interface Body {
+  radius: number;
+}
+
+/** Static axis-aligned rectangle on the ground plane that bodies can't enter. */
+export interface BoxCollider {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Static circle on the ground plane (tree trunks, the chopping stump). */
+export interface CircleCollider {
+  x: number;
+  z: number;
+  r: number;
+}
+
+export type InteractAction = { type: 'chore'; chore: ChoreId } | { type: 'greet' };
+
+/** Something the player can tap when within `reach` metres (measured to its Transform). */
+export interface Interactable {
+  label: string;
+  reach: number;
+  action: InteractAction;
+}
+
+/** How a character entity looks; views build a rig from it. */
+export interface Appearance {
+  character: CharacterConfig;
+}
+
+/** The player-controlled entity (a tag). */
+export type Player = true;
+
+export type NpcMode = 'walking' | 'pausing' | 'greeting';
+
+/** The companion's stroll between scenic stops. */
+export interface NpcLoop {
+  mode: NpcMode;
+  /** Where they are heading (walking) or standing (pausing). */
+  stop: NpcStopId;
+  /** Index of the next route point while walking. */
+  leg: number;
+  /** Seconds left in the pause or greeting. */
+  timer: number;
+  /** Mode to return to after a greeting. */
+  resume: 'walking' | 'pausing';
+  /** Seconds before another proximity greeting is allowed. */
+  greetCooldown: number;
+  /** Player is (still) within greeting range; resets once they walk away. */
+  playerNear: boolean;
+  /** Seconds without getting closer to the current route point. */
+  stuck: number;
+  bestDist: number;
+  /** Next greeting line index. */
+  line: number;
+  /** Stroll speed, m/s. */
+  speed: number;
+}
+
+export interface Components {
+  transform: Transform;
+  mover: Mover;
+  body: Body;
+  box: BoxCollider;
+  circle: CircleCollider;
+  interactable: Interactable;
+  appearance: Appearance;
+  player: Player;
+  npc: NpcLoop;
+}
+
+export interface Resources {
+  /** Player's desired move direction in world space (length 0–1), from the input view. */
+  intent: { x: number; z: number };
+  /** Walkable radius around the origin. */
+  boundsRadius: number;
+  /** Walkable ground height (porch deck, steps). */
+  heightAt: (x: number, z: number) => number;
+  /** Nearest interactable within reach of the player, or null. */
+  focus: Entity | null;
+  /** Simulation time, seconds. */
+  time: number;
+  /** Seeded random numbers in [0, 1): keeps the simulation reproducible. */
+  rand: () => number;
+}
+
+export type GameEvent =
+  | { type: 'greet'; npc: Entity; name: string; line: string; reason: 'near' | 'tap' }
+  | { type: 'npc-arrived'; npc: Entity; stop: NpcStopId };
+
+export type ClearingWorld = EcsWorld<Components, Resources, GameEvent>;
+
+export function transformAt(x: number, z: number, heading = 0, y = 0): Transform {
+  return { x, y, z, heading, prevX: x, prevY: y, prevZ: z, prevHeading: heading };
+}
+
+export function mover(maxSpeed: number, accel: number, turnRate: number): Mover {
+  return { maxSpeed, accel, turnRate, wantX: 0, wantZ: 0, vx: 0, vz: 0, speed: 0, face: null };
+}
+
+/** Mulberry32: tiny, fast, seedable PRNG. */
+export function seededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
+  return new EcsWorld<Components, Resources, GameEvent>({
+    intent: { x: 0, z: 0 },
+    boundsRadius: 70,
+    heightAt: () => 0,
+    focus: null,
+    time: 0,
+    rand: seededRandom(1),
+    ...res,
+  });
+}
+
+/** The single player entity, if spawned. */
+export function playerOf(world: ClearingWorld): Entity | undefined {
+  return world.query('player')[0];
+}

@@ -11,55 +11,30 @@ import {
   Vector3,
   type Object3D,
 } from 'three/webgpu';
-import type { ChoreId } from '../systems/chores';
+import type { CircleCollider } from '../ecs/components';
 import { disposeObject, ResourceBag } from './disposal';
 import { addCabin, type Cabin } from './environment/cabin';
 import { addForest } from './environment/forest';
 import { addGround } from './environment/ground';
-import {
-  CABIN_BOUNDS,
-  CABIN_COLLIDERS,
-  heightAt,
-  PLAYER_START,
-  WOODPILE,
-  type Rect,
-} from './environment/layout';
+import { CABIN_BOUNDS, WOODPILE } from '../systems/layout';
 import { addSky } from './environment/sky';
 import { addSmoke } from './environment/smoke';
 
-/** Tag a mesh as tappable. The interaction system reads this. */
-export interface Interactable {
-  chore: ChoreId;
-  label: string;
-}
-
-export function getInteractable(obj: Object3D): Interactable | undefined {
-  return obj.userData['interactable'] as Interactable | undefined;
-}
-
-/** Axis-aligned rectangle on the ground plane (XZ) that the player can't enter. */
-export type BoxCollider = Rect;
-
-export interface CircleCollider {
-  x: number;
-  z: number;
-  r: number;
-}
-
+/**
+ * The clearing's Three.js scenery. Gameplay data (colliders, interactables, the
+ * player and companion) lives in the ECS (src/ecs/); this is only what you see.
+ */
 export interface World {
   scene: Scene;
   cabin: Cabin;
-  interactables: Object3D[];
-  boxes: BoxCollider[];
-  circles: CircleCollider[];
+  /** The woodpile mesh (tap target and highlight). */
+  woodpile: Object3D;
+  /** Tree trunks placed by the forest, for the ECS colliders. */
+  trees: CircleCollider[];
   /** 3D boxes the camera should not pass through. */
   cameraBlockers: Box3[];
-  /** Radius of the walkable area around the origin. */
-  boundsRadius: number;
-  playerStart: { x: number; z: number };
-  /** Walkable ground height (porch deck, steps). */
-  heightAt(x: number, z: number): number;
-  update(focus: Vector3, time: number, highlighted: Object3D | null): void;
+  /** @param highlightWoodpile glow the woodpile (the player is in reach of it). */
+  update(focus: Vector3, time: number, highlightWoodpile: boolean): void;
   dispose(): void;
 }
 
@@ -89,10 +64,6 @@ function addWoodpile(
   logs.rotation.y = WOODPILE.rotation;
   logs.castShadow = true;
   logs.receiveShadow = true;
-  logs.userData['interactable'] = {
-    chore: 'stack-firewood',
-    label: 'woodpile',
-  } satisfies Interactable;
 
   const stump = new Mesh(
     bag.track(new CylinderGeometry(0.3, 0.36, 0.45, 12)),
@@ -123,28 +94,16 @@ export function createWorld(): World {
   return {
     scene,
     cabin,
-    interactables: [logs],
-    boxes: [
-      ...CABIN_COLLIDERS,
-      {
-        minX: WOODPILE.x - 0.8,
-        maxX: WOODPILE.x + 0.8,
-        minZ: WOODPILE.z - 0.8,
-        maxZ: WOODPILE.z + 0.8,
-      },
-    ],
-    circles: [...trees, { x: WOODPILE.x - 1.2, z: WOODPILE.z + 0.6, r: 0.36 }],
+    woodpile: logs,
+    trees,
     cameraBlockers: [
       new Box3(new Vector3(c.min.x, c.min.y, c.min.z), new Vector3(c.max.x, c.max.y, c.max.z)),
     ],
-    boundsRadius: 70,
-    playerStart: PLAYER_START,
-    heightAt,
-    update(focus, time, highlighted) {
+    update(focus, time, highlightWoodpile) {
       sky.follow(focus);
       cabin.update(time);
       updateSmoke(time, cabin.chimneyTop);
-      const glow = highlighted === logs ? 0.22 + 0.16 * Math.sin(time * 4) : 0;
+      const glow = highlightWoodpile ? 0.22 + 0.16 * Math.sin(time * 4) : 0;
       logMat.emissive.copy(black).lerp(highlightColor, glow);
     },
     dispose() {

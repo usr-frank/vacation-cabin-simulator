@@ -1,4 +1,4 @@
-import type { BufferGeometry, Material, Object3D, Texture } from 'three/webgpu';
+import type { BufferGeometry, Light, Material, Object3D, Texture } from 'three/webgpu';
 
 /**
  * Tracks GPU resources created for one object so they can all be released at
@@ -49,4 +49,14 @@ export function disposeObject(root: Object3D): void {
   geometries.forEach((g) => g.dispose());
   materials.forEach((m) => m.dispose());
   textures.forEach((t) => t.dispose());
+}
+
+/**
+ * Frees the shadow maps of every light under `root` (each shadow-casting light owns
+ * a depth + colour render target). Leaves meshes alone, so shared assets survive.
+ */
+export function disposeLights(root: Object3D): void {
+  root.traverse((obj) => {
+    if ((obj as Light).isLight) (obj as Light).dispose();
+  });
 }

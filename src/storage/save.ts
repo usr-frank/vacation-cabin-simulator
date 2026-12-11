@@ -1,4 +1,5 @@
-import { migrateSave, type GameState } from '../systems/state';
+import type { GameState } from '../systems/state';
+import { migrateSave } from './schema';
 
 const DB_NAME = 'vacation-cabin-simulator';
 const STORE = 'saves';

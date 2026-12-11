@@ -9,6 +9,7 @@ export const ui = {
   hud: byId<HTMLDivElement>('hud'),
   joystick: byId<HTMLDivElement>('joystick'),
   toast: byId<HTMLParagraphElement>('toast'),
+  speech: byId<HTMLDivElement>('speech'),
   debug: byId<HTMLParagraphElement>('debug'),
   start: byId<HTMLElement>('start'),
   enter: byId<HTMLButtonElement>('enter'),

@@ -25,7 +25,7 @@ jobs:
         run: grep -q 'Play Live](https://usr-frank.github.io/vacation-cabin-simulator/)' README.md
 
   build:
-    name: Typecheck, lint, build
+    name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,4 +36,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
       - run: npm run build

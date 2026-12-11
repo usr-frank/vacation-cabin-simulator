@@ -15,7 +15,7 @@ import {
 import { capturePointer } from '../controls/pointer';
 import type { CharacterConfig } from '../systems/character';
 import { CharacterMount, type CharacterRig } from './character/build';
-import { ResourceBag } from './disposal';
+import { disposeLights, ResourceBag } from './disposal';
 import type { View } from './view';
 
 /** Screen-space area covered by the creator's HTML panel, in CSS pixels. */
@@ -155,6 +155,7 @@ export class CreatorStage implements View {
   dispose(): void {
     this.abort.abort();
     this.character.dispose();
+    disposeLights(this.scene); // the key light's shadow map (2 GPU textures)
     this.bag.dispose();
   }
 

@@ -7,6 +7,8 @@ private/
 CLAUDE.md
 CLAUDE.local.md
 .claude/settings.local.json
+# Repo-local Claude skills (agent instructions): kept private by choice.
+.claude/skills/
 *.private.*
 
 # Secrets / local env

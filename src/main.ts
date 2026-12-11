@@ -1,6 +1,17 @@
 import './ui/hud.css';
 import { AmbientAudio } from './audio/ambient';
 import { InputController } from './controls/input';
+import {
+  companionOf,
+  createClearing,
+  setPlayerAppearance,
+  spawnCompanion,
+  teleport,
+} from './ecs/clearing';
+import { CLEARING_SYSTEMS } from './ecs/systems';
+import { interact } from './ecs/systems/interaction';
+import { greet } from './ecs/systems/npcLoop';
+import { SystemRunner } from './ecs/world';
 import { buildCharacter, prepareCharacter } from './engine/character/build';
 import { partSetStats } from './engine/character/parts';
 import { CreatorStage, type ScreenInset } from './engine/creatorStage';
@@ -12,9 +23,11 @@ import { createWorld } from './engine/world';
 import { exportSave, importSave, loadGame, saveGame } from './storage/save';
 import { defaultCharacter, randomCharacter, type CharacterConfig } from './systems/character';
 import { performChore } from './systems/chores';
+import { ensureCompanion } from './systems/companion';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
 import { setupMenu, showToast, ui } from './ui/hud';
+import { SpeechBubble } from './ui/speech';
 
 const audio = new AmbientAudio();
 
@@ -25,29 +38,81 @@ function persist(state: GameState): void {
 async function boot(): Promise<void> {
   const renderer = await createRenderer(ui.app);
   const canvas = renderer.domElement;
-  let state: GameState = (await loadGame().catch(() => undefined)) ?? createInitialState();
-  // Start fetching the first character's Blender parts while the world is built.
-  const firstCharacter = prepareCharacter(state.character ?? defaultCharacter());
+  const loaded = await loadGame().catch(() => undefined);
+  let state: GameState = loaded ?? createInitialState();
+  // Write the save back in the current schema, so an upgraded older save is stored as v3.
+  if (loaded) persist(loaded);
+  // Start fetching the Blender parts (player + companion) while the world is built.
+  const firstCharacter = Promise.all([
+    prepareCharacter(state.character ?? defaultCharacter()),
+    ...(state.companion ? [prepareCharacter(state.companion.character)] : []),
+  ]);
 
   const world = createWorld();
+  // Simulation state lives in the ECS; the Three.js world above is only its view.
+  const clearing = createClearing({ trees: world.trees });
+  const runner = new SystemRunner(clearing.world, CLEARING_SYSTEMS);
+  const speech = new SpeechBubble();
+
   const input = new InputController({
     element: canvas,
     joystick: ui.joystick,
     onTap: (x, y) => {
-      const result = game.tap(x, y);
-      if (!result) return;
-      if (!result.inReach) {
-        showToast(`Walk closer to the ${result.pick.interactable.label}.`);
-        return;
+      const target = game.tap(x, y);
+      if (target === undefined) return;
+      const outcome = interact(clearing.world, target);
+      switch (outcome.type) {
+        case 'too-far':
+          showToast(
+            outcome.action === 'greet'
+              ? `Walk closer to say hi to ${outcome.label}.`
+              : `Walk closer to the ${outcome.label}.`,
+          );
+          break;
+        case 'chore': {
+          const chore = performChore(state, outcome.chore);
+          state = chore.state;
+          showToast(chore.message);
+          persist(state);
+          break;
+        }
+        case 'greet': // the greeting arrives as an ECS event (speech bubble)
+        case 'none':
+          break;
       }
-      const chore = performChore(state, result.pick.interactable.chore);
-      state = chore.state;
-      showToast(chore.message);
-      persist(state);
     },
   });
-  const game = new GameView(world, input);
+  const game = new GameView(world, input, clearing, runner);
   let active: View = game;
+
+  /** Spawns or updates the companion to suit the player's character, and saves it. */
+  const syncCompanion = (character: CharacterConfig): void => {
+    const companion = ensureCompanion(character, state.companion);
+    if (companion !== state.companion) {
+      state = { ...state, companion };
+      persist(state);
+    }
+    const npc = companionOf(clearing.world);
+    if (npc === undefined) {
+      spawnCompanion(clearing.world, companion.character, companion.stop);
+    } else if (clearing.world.get(npc, 'appearance')?.character !== companion.character) {
+      clearing.world.add(npc, 'appearance', { character: companion.character });
+      const it = clearing.world.get(npc, 'interactable');
+      if (it) it.label = companion.character.name;
+    }
+  };
+
+  /** Applies what the simulation reported this frame. */
+  const handleEvents = (): void => {
+    for (const ev of clearing.world.drain()) {
+      if (ev.type === 'greet') {
+        speech.say(ev.npc, ev.name, ev.line);
+      } else if (state.companion && state.companion.stop !== ev.stop) {
+        state = { ...state, companion: { ...state.companion, stop: ev.stop } };
+        persist(state);
+      }
+    }
+  };
 
   const resizeActive = (): void => active.resize(window.innerWidth, window.innerHeight);
 
@@ -76,7 +141,9 @@ async function boot(): Promise<void> {
   };
 
   const enterWorld = (character: CharacterConfig): void => {
-    game.setCharacter(character); // before closing the creator, so shared parts stay loaded
+    setPlayerAppearance(clearing, character);
+    syncCompanion(character);
+    game.refreshCharacters(); // before closing the creator, so shared parts stay loaded
     closeCreator();
     active = game;
     input.setEnabled(true);
@@ -159,8 +226,17 @@ async function boot(): Promise<void> {
       __cabin: {
         game,
         world,
+        ecs: clearing.world,
+        clearing,
         renderer,
         getState: () => state,
+        companion: () => companionOf(clearing.world),
+        teleport: (x: number, z: number, entity = clearing.player) =>
+          teleport(clearing.world, entity, x, z),
+        greet: () => {
+          const npc = companionOf(clearing.world);
+          if (npc !== undefined) greet(clearing.world, npc, 'tap');
+        },
         creator: () => creator?.stage,
         characters: { build: buildCharacter, prepare: prepareCharacter, sets: partSetStats },
       },
@@ -170,6 +246,13 @@ async function boot(): Promise<void> {
   startLoop(
     (dt) => {
       active.update(dt);
+      if (active === game) {
+        handleEvents();
+        const speaker = speech.speaker;
+        speech.update(dt, speaker === undefined ? undefined : game.headOnScreen(speaker));
+      } else {
+        speech.hide();
+      }
       renderer.render(active.scene, active.camera);
     },
     (hidden) => (hidden ? audio.suspend() : audio.resume()),

@@ -1,0 +1,21 @@
+import type { ClearingWorld } from '../components';
+import type { System } from '../world';
+import { collisionSystem } from './collision';
+import { interactionSystem } from './interaction';
+import { movementSystem } from './movement';
+import { npcLoopSystem } from './npcLoop';
+import { playerControlSystem } from './playerControl';
+
+function clockSystem(world: ClearingWorld, dt: number): void {
+  world.res.time += dt;
+}
+
+/** Fixed-step order for the clearing: intent → AI → motion → collision → focus. */
+export const CLEARING_SYSTEMS: readonly System<ClearingWorld>[] = [
+  clockSystem,
+  playerControlSystem,
+  npcLoopSystem,
+  movementSystem,
+  collisionSystem,
+  interactionSystem,
+];

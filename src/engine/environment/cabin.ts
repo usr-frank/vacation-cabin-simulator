@@ -14,7 +14,7 @@ import {
 } from 'three/webgpu';
 import { loadModel } from '../assets';
 import { disposeObject } from '../disposal';
-import { CABIN, CHIMNEY_TOP, FLOOR, LANTERN, RIDGE_Y } from './layout';
+import { CABIN, CHIMNEY_TOP, FLOOR, LANTERN, RIDGE_Y } from '../../systems/layout';
 
 export const CABIN_ASSET = 'cabin.glb';
 const GLOW = '#ffb45e';

@@ -25,6 +25,7 @@ const FORBIDDEN_PATHS = [
   /^private\//,
   /(^|\/)CLAUDE(\.local)?\.md$/,
   /(^|\/)\.claude\/settings\.local\.json$/,
+  /(^|\/)\.claude\/skills\//,
   /(^|\/)\.env(?!\.example$)(\..*)?$/,
   /\.private\./,
   /\.(pem|key|p12)$/,

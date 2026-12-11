@@ -11,7 +11,7 @@ import {
 } from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
 import type { ResourceBag } from '../disposal';
-import { PATH_BRANCH, PATH_MAIN } from './layout';
+import { PATH_BRANCH, PATH_MAIN } from '../../systems/layout';
 
 /** Textured clearing: a 64 m disc painted on a 1024² canvas (~6 cm/px), ringed by plain grass. */
 const CENTER = { x: 0, z: -5 };

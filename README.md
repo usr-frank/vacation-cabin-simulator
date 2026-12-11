@@ -17,19 +17,19 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 4, Blender Characters + Living Animation.**
+> **Status: Milestone 5, Architecture Foundation + First Companion.**
 >
-> - On first launch you create your cabin keeper on a rim-lit turntable. They
->   are built from Blender-authored stylized parts, and they breathe, shift
->   their weight and glance around.
-> - Then you walk them up a dirt path to a timber A-frame cabin at golden hour.
->   The walk cycle keeps pace with the thumbstick or keys.
->   It has glowing windows, a flickering porch lantern, chimney smoke and pines
->   that sway in the wind.
-> - You can climb the steps onto the porch and tap the woodpile to stack
->   firewood.
-> - The **☰** menu lets you edit or recreate your character, and export or
->   import your save.
+> - On first launch you create your cabin keeper on a rim-lit turntable.
+> - In the clearing, a companion of the opposite body type, with their own name,
+>   hair, skin tone and outfit, strolls between the porch, the woodpile, the
+>   meadow and the pines. They stop to look around, and turn to say hello when
+>   you walk up or tap them.
+> - The camera now sits closer, so outfits and the walk and idle animations read
+>   clearly on a phone.
+> - Under the hood, the game runs on a small entity-component system with
+>   versioned, unit-tested save files.
+> - You can climb the porch steps, tap the woodpile to stack firewood, and use the
+>   **☰** menu to edit your character or export and import your save.
 
 ## The clearing
 
@@ -46,6 +46,22 @@ upgrades.
   chimney smoke, and wind sway on pines and grass done in TSL (no custom GLSL).
 - **Ground:** a painted grass map with a worn dirt path to the porch and the
   woodpile, plus a fine tiling grain so it stays crisp up close.
+
+## Your companion
+
+- **Who:** generated from the creator options you didn't pick. They have the
+  opposite body type, plus a different name, haircut, skin tone, outfit and hair
+  colour. If you later edit your character into a clash (for example, the same
+  body type), a new companion takes their place. They are saved with your game.
+- **Routine:** a stroll that loops porch view → woodpile → meadow → edge of the
+  pines. At each stop they pause, face the view, breathe and glance around. Their
+  route threads up the porch steps and around the cabin, and they step around
+  trees and around you.
+- **Saying hello:** walk within a couple of metres, or tap them from up to about
+  3 m away. They turn to face you and say a line in a speech bubble that follows
+  them. It never blocks your controls.
+- **Cost:** they share the cached Blender part sets with your character, so a
+  second character adds only a few meshes and no new atlas textures.
 
 ## Character creation
 
@@ -108,18 +124,49 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 
 ## Controls
 
-| Action   | Touch                           | Desktop             |
-| -------- | ------------------------------- | ------------------- |
-| Move     | Floating thumbstick (left half) | `WASD` / arrow keys |
-| Porch    | Walk up the front steps         | Same                |
-| Camera   | Drag on the right half (orbit)  | Click and drag      |
-| Interact | Tap a glowing object up close   | Click it up close   |
-| Menu     | **☰** button, top left         | Same                |
+| Action   | Touch                            | Desktop             |
+| -------- | -------------------------------- | ------------------- |
+| Move     | Floating thumbstick (left half)  | `WASD` / arrow keys |
+| Porch    | Walk up the front steps          | Same                |
+| Camera   | Drag on the right half (orbit)   | Click and drag      |
+| Interact | Tap a glowing object up close    | Click it up close   |
+| Say hi   | Walk up to or tap your companion | Same                |
+| Menu     | **☰** button, top left          | Same                |
+
+## Architecture
+
+Simulation and rendering are kept apart, so game rules stay testable and saves
+serialize cleanly:
+
+- **`src/ecs/`** is a small entity-component system written in pure TypeScript
+  (no Three.js, no DOM):
+  - Entities are numbers, and components are plain data: `Transform`, `Mover`,
+    `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`.
+  - Systems run at a fixed 60 Hz step, in order: player control → companion →
+    movement → collision → interaction.
+  - Randomness is seeded, so a run can be reproduced in tests.
+  - The player, the woodpile, the companion, and every cabin, tree and stump
+    collider are entities.
+- **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
+  steps the simulation, then places every character rig at its smoothly
+  interpolated position and follows the player with the camera.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 3.
+  `migrateSave()` upgrades older saves one step at a time:
+  - v1 (Milestone 1)
+  - v2 (adds your character)
+  - v3 (adds your companion)
+
+  Each step is pure and deterministic. A save from a newer version is refused
+  rather than downgraded. Unit tests cover every path, a JSON export → import
+  round trip, and bad data.
+
+- **Lint rules:** ESLint stops the pure layers (`src/ecs`, `src/systems`, the
+  schema) from importing Three.js, the engine, the UI or browser globals.
 
 ## Tech stack
 
 - [Three.js](https://threejs.org/) `WebGPURenderer` (falls back to WebGL 2 on its own)
-- TypeScript (strict) + [Vite](https://vite.dev/)
+- TypeScript (strict) + [Vite](https://vite.dev/) + [Vitest](https://vitest.dev/)
 - Web Audio API for procedural ambience
 - IndexedDB for saves
 
@@ -132,6 +179,7 @@ npm install          # also enables the privacy pre-commit hook
 npm run dev          # dev server (reachable on your LAN for iPhone testing)
 npm run typecheck    # tsc --noEmit
 npm run lint         # ESLint + Prettier check
+npm test             # Vitest unit tests (ECS systems, companion, save migrations)
 npm run build        # production build to dist/
 npm run preview      # serve the production build
 npm run check:assets # mobile asset budget (Draco, textures, RAM, character tris)
@@ -143,23 +191,26 @@ Safari on a phone on the same Wi-Fi.
 ## Project layout
 
 ```text
-├── .github/workflows/   # CI (privacy guard, typecheck, lint, build) + Pages deploy
+├── .github/workflows/   # CI (privacy, assets, typecheck, lint, tests, build) + deploy
 ├── .githooks/           # pre-commit privacy guard
 ├── public/              # PWA manifest, icons
 │   └── assets/          # Draco .glb models (cabin.glb, characters/*.glb)
 ├── scripts/             # repo tooling (check-private.mjs, check-assets.mjs)
 ├── tools/blender/       # Blender scripts that generate the .glb assets
 └── src/
-    ├── engine/          # renderer, world, third-person game view, creator stage,
-    │   │                # GLTF/Draco loader (assets.ts), disposal helpers
+    ├── ecs/             # pure ECS: world + fixed-step runner, components,
+    │   │                # clearing spawn, companion routes, systems/
+    ├── engine/          # Three.js views: renderer, scenery, third-person view
+    │   │                # (draws the ECS), creator stage, GLTF/Draco loader
     │   ├── character/   # socket rig, .glb part sets + cache, animation,
     │   │                # procedural fallback parts and fabric patterns
-    │   └── environment/ # sky + sun, ground, forest, cabin, smoke, shared layout
+    │   └── environment/ # sky + sun, ground, forest, cabin, smoke
     ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
-    ├── systems/         # pure, serializable game state, character data, rules
+    ├── systems/         # pure rules + data: character options, companion,
+    │                    # chores, dialogue, world layout, game state
     ├── audio/           # Web Audio unlock + procedural ambience
-    ├── storage/         # IndexedDB save/load + JSON export/import
-    └── ui/              # HTML/CSS HUD, menu, character creator
+    ├── storage/         # versioned save schema + migrations, IndexedDB, JSON
+    └── ui/              # HTML/CSS HUD, menu, speech bubble, character creator
 ```
 
 ## Privacy: this repo is public
@@ -168,7 +219,8 @@ Some things must never be committed: research, design notes, personal
 details and AI-agent notes.
 
 - **`private/`** is git-ignored. Keep notes there. `CLAUDE.md`,
-  `CLAUDE.local.md`, `.env*` and `*.private.*` are ignored too.
+  `CLAUDE.local.md`, repo-local agent skills in `.claude/skills/`, `.env*` and
+  `*.private.*` are ignored too.
 - **`scripts/check-private.mjs`** runs as a pre-commit hook and in CI. It
   blocks:
   - those paths, even if forced in with `git add -f`

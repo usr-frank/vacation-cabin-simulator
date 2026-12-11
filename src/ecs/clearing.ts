@@ -1,0 +1,107 @@
+// Spawns the clearing's entities: static colliders, the woodpile, the player and
+// the companion. Pure: the engine passes in scenery data (tree positions) it placed.
+
+import type { CharacterConfig } from '../systems/character';
+import type { NpcStopId } from '../systems/companion';
+import { CABIN_COLLIDERS, heightAt, PLAYER_START, WOODPILE } from '../systems/layout';
+import {
+  createClearingEcs,
+  mover,
+  seededRandom,
+  transformAt,
+  type CircleCollider,
+  type ClearingWorld,
+} from './components';
+import { npcLoopAt, stopPoint } from './systems/npcLoop';
+import { STOPS } from './npcRoutes';
+import { headingTo } from './math';
+import type { Entity } from './world';
+
+export const PLAYER_SPEED = 3.2; // m/s
+export const BODY_RADIUS = 0.3;
+export const REACH = 3.2; // metres from the player to an interactable
+
+export interface Clearing {
+  world: ClearingWorld;
+  player: Entity;
+  woodpile: Entity;
+}
+
+export interface ClearingOptions {
+  /** Tree trunks placed by the scenery (collide with bodies). */
+  trees?: readonly CircleCollider[];
+  seed?: number;
+}
+
+export function createClearing(opts: ClearingOptions = {}): Clearing {
+  const world = createClearingEcs({ heightAt, rand: seededRandom(opts.seed ?? 20240) });
+
+  for (const box of CABIN_COLLIDERS) world.add(world.create(), 'box', { ...box });
+  for (const tree of opts.trees ?? []) world.add(world.create(), 'circle', { ...tree });
+
+  // Chopping stump beside the pile.
+  world.add(world.create(), 'circle', { x: WOODPILE.x - 1.2, z: WOODPILE.z + 0.6, r: 0.36 });
+
+  const woodpile = world.create();
+  world.add(woodpile, 'transform', transformAt(WOODPILE.x, WOODPILE.z, WOODPILE.rotation));
+  world.add(woodpile, 'box', {
+    minX: WOODPILE.x - 0.8,
+    maxX: WOODPILE.x + 0.8,
+    minZ: WOODPILE.z - 0.8,
+    maxZ: WOODPILE.z + 0.8,
+  });
+  world.add(woodpile, 'interactable', {
+    label: 'woodpile',
+    reach: REACH,
+    action: { type: 'chore', chore: 'stack-firewood' },
+  });
+
+  const player = world.create();
+  world.add(player, 'player', true);
+  world.add(player, 'transform', transformAt(PLAYER_START.x, PLAYER_START.z, Math.PI));
+  world.add(player, 'mover', mover(PLAYER_SPEED, 10, 11));
+  world.add(player, 'body', { radius: BODY_RADIUS });
+
+  return { world, player, woodpile };
+}
+
+/** Sets (or replaces) how the player looks. */
+export function setPlayerAppearance(c: Clearing, character: CharacterConfig): void {
+  c.world.add(c.player, 'appearance', { character });
+}
+
+/** Spawns the companion standing at `stop`, about to resume their stroll. */
+export function spawnCompanion(
+  world: ClearingWorld,
+  character: CharacterConfig,
+  stop: NpcStopId,
+): Entity {
+  const e = world.create();
+  const at = stopPoint(stop);
+  const look = STOPS[stop].lookAt;
+  const heading = headingTo(at.x, at.z, look.x, look.z);
+  world.add(e, 'transform', transformAt(at.x, at.z, heading, heightAt(at.x, at.z)));
+  const m = world.add(e, 'mover', mover(1.6, 6, 7));
+  m.face = heading;
+  world.add(e, 'body', { radius: BODY_RADIUS });
+  world.add(e, 'appearance', { character });
+  world.add(e, 'npc', npcLoopAt(stop));
+  world.add(e, 'interactable', { label: character.name, reach: REACH, action: { type: 'greet' } });
+  return e;
+}
+
+/** The companion entity, if spawned. */
+export function companionOf(world: ClearingWorld): Entity | undefined {
+  return world.query('npc')[0];
+}
+
+/** Places a body somewhere (tests and the dev hook). */
+export function teleport(world: ClearingWorld, e: Entity, x: number, z: number): void {
+  const t = world.get(e, 'transform');
+  if (!t) return;
+  t.x = t.prevX = x;
+  t.z = t.prevZ = z;
+  t.y = t.prevY = world.res.heightAt(x, z);
+  const m = world.get(e, 'mover');
+  if (m) m.vx = m.vz = 0;
+}

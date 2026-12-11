@@ -1,4 +1,5 @@
-// World layout in metres. The cabin numbers mirror tools/blender/build_cabin.py
+// World layout in metres: pure data shared by the ECS simulation and the Three.js scene.
+// The cabin numbers mirror tools/blender/build_cabin.py
 // (Blender -Y "front" becomes +Z here; Blender Z-up becomes Y-up).
 
 export interface Rect {
