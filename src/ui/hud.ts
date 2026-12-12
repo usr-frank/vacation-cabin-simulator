@@ -20,10 +20,10 @@ export const ui = {
   importFile: byId<HTMLInputElement>('import-file'),
   playerName: byId<HTMLParagraphElement>('player-name'),
   fade: byId<HTMLDivElement>('fade'),
-  card: byId<HTMLElement>('card'),
-  cardTitle: byId<HTMLHeadingElement>('card-title'),
-  cardBody: byId<HTMLDivElement>('card-body'),
-  cardActions: byId<HTMLDivElement>('card-actions'),
+  card: byId<HTMLElement>('paper-card'),
+  cardTitle: byId<HTMLHeadingElement>('paper-card-title'),
+  cardBody: byId<HTMLDivElement>('paper-card-body'),
+  cardActions: byId<HTMLDivElement>('paper-card-actions'),
 };
 
 export type MenuAction = 'edit' | 'new' | 'export' | 'import' | 'close';

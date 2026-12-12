@@ -17,11 +17,19 @@ npm run dev
 
 ## iOS budget rules
 
-The game must run well on iPhones and iPads (Safari kills tabs that use too much memory):
+The game must run well on iPhones and iPads (Safari reloads tabs that use too much memory).
+`npm run check:assets` enforces these numbers in CI:
 
-- Keep runtime memory low: stay within the budget checked by `scripts/check-assets.mjs`.
-- Textures: small atlases only, power-of-two sizes, no per-object textures.
-- Triangles: keep scenes low-poly; reuse and instance meshes where you can.
+| Budget                                           | Limit                                       |
+| ------------------------------------------------ | ------------------------------------------- |
+| Runtime memory of everything in `public/assets/` | **≤ 150 MB** (currently about 33.6 MB)      |
+| Cabin and terrain textures                       | **≤ 1024 × 1024**                           |
+| Prop and character textures                      | **≤ 512 × 512**                             |
+| Character, worst case (body + hair + outfit)     | **< 10,000 triangles** (currently 8,344)    |
+| Geometry                                         | Draco-compressed `.glb`, no external images |
+
+- Share atlases and reuse materials; no per-object textures.
+- Use `InstancedMesh` for repeated things (trees, logs, particles) and `.dispose()` what you remove.
 - No screens, timers or stress mechanics. The tone is analog, warm and calm.
 
 ## Blender `.glb` pipeline
@@ -32,4 +40,15 @@ Then run `node scripts/check-assets.mjs`.
 
 ## Before you push
 
-Run `npm run typecheck`, `npm test` and `node scripts/check-private.mjs`.
+Run all of these; CI runs the same checks and `main` must stay green:
+
+```bash
+npm run typecheck
+npm run lint          # ESLint + Prettier (npx prettier --write . fixes formatting)
+npm test
+npm run check:assets
+npm run check:private
+npm run build
+```
+
+The pre-commit hook already runs the privacy check and a Prettier check on staged files.

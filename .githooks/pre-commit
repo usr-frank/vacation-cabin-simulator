@@ -1,4 +1,9 @@
 #!/bin/sh
-# Blocks commits that would leak private material into this PUBLIC repo.
-# Installed automatically by `npm install` (sets core.hooksPath=.githooks).
-exec node scripts/check-private.mjs --staged
+# Runs before every commit (installed by `npm install`, which sets core.hooksPath=.githooks).
+# 1. Blocks commits that would leak private material into this PUBLIC repo.
+node scripts/check-private.mjs --staged || exit 1
+# 2. Checks formatting of the staged files, so CI's `prettier --check .` never fails on main.
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$files" ] && exit 0
+echo "$files" | tr '\n' '\0' | xargs -0 npx --no-install prettier --check --ignore-unknown --log-level warn ||
+  { echo "✖ Formatting: run 'npx prettier --write <files>' (or 'npm run format') and stage again."; exit 1; }
