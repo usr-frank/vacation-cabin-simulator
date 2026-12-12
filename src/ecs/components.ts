@@ -6,6 +6,7 @@ import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
 import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
+import type { NoteId } from '../systems/grounds';
 import { EcsWorld, type Entity } from './world';
 
 /** Position on the ground (metres, Y up) and facing (radians; 0 faces +Z). */
@@ -68,7 +69,9 @@ export type InteractAction =
   /** Open the Welcome Binder (the new-player guide). */
   | { type: 'binder' }
   /** Sit down in the porch rocking chair. */
-  | { type: 'sit' };
+  | { type: 'sit' }
+  /** A friendly note about a place (the dock, the tool shed). */
+  | { type: 'note'; note: NoteId };
 
 /** Something the player can tap when within `reach` metres (measured to its Transform). */
 export interface Interactable {
@@ -179,8 +182,10 @@ export interface Resources {
   intent: { x: number; z: number };
   /** Walkable radius around the origin. */
   boundsRadius: number;
-  /** Walkable ground height (porch deck, steps). */
+  /** Walkable ground height (porch deck, steps, the lake shore, the dock). */
   heightAt: (x: number, z: number) => number;
+  /** Ground nobody can walk on (the lake); bodies slide along its edge. */
+  blocked: (x: number, z: number) => boolean;
   /** Nearest interactable within reach of the player, or null. */
   focus: Entity | null;
   /** Simulation time, seconds. */
@@ -197,6 +202,8 @@ export interface Resources {
   lamps: Lamps;
   /** What the radio is playing (mirrors the save). */
   radio: RadioStation;
+  /** The lakeside firepit is burning (mirrors the save). */
+  firepitLit: boolean;
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -234,6 +241,7 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     intent: { x: 0, z: 0 },
     boundsRadius: 70,
     heightAt: () => 0,
+    blocked: () => false,
     focus: null,
     time: 0,
     rand: seededRandom(1),
@@ -242,6 +250,7 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     today: freshDay(),
     lamps: { table: false, porch: false },
     radio: 'off',
+    firepitLit: false,
     ...res,
   });
 }

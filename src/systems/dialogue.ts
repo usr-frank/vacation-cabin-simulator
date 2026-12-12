@@ -43,6 +43,14 @@ const AT_STOP: Record<NpcStopId, readonly string[]> = {
     'Stretching my legs. The grass smells amazing.',
     'Taking the long way round. No rush out here.',
   ],
+  firepit_warmth: [
+    'A campfire here tonight would be perfect.',
+    'Log benches and a lake view. Someone knew what they were doing.',
+  ],
+  dock_view: [
+    'Look at the mist on the water. So still.',
+    'I could sit on this dock until the stars come out.',
+  ],
   pine_edge: [
     'The pines are so tall up close. Smell that?',
     'I think I heard an owl out there earlier.',
@@ -53,6 +61,13 @@ const AT_STOP: Record<NpcStopId, readonly string[]> = {
 const DUSK: readonly string[] = [
   'It’s getting dusky. Shall we light the lamps?',
   'Evening already. A lamp would be lovely about now.',
+];
+
+/** By the firepit while it burns. */
+const AT_CAMPFIRE: readonly string[] = [
+  'Pull up a log. The fire’s just right.',
+  'Watch the sparks drift out over the lake.',
+  'Campfire, lake, mountains. I’m not going home.',
 ];
 
 /** By a cold stove, the companion gently suggests a fire instead. */
@@ -94,6 +109,11 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
     'That old chair suits you.',
     'Listen to it creak. Sounds like it’s happy to see you.',
   ],
+  campfire: [
+    'A campfire! I’ll find us a couple of sticks for marshmallows.',
+    'Oh, listen to it pop. Best seat by the lake.',
+    'Look at the glow on the water. Perfect.',
+  ],
   'warm-arrival': [
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',
@@ -117,9 +137,15 @@ export function greetingLine(
   index: number,
   fireLit = false,
   lampsWanted = false,
+  campfireLit = false,
 ): string {
   if (lampsWanted && index % 2 === 1) return DUSK[Math.floor(index / 2) % DUSK.length] ?? 'Hi!';
-  const local = stop === 'stove_warmup' && !fireLit ? COLD_STOVE : AT_STOP[stop];
+  const local =
+    stop === 'stove_warmup' && !fireLit
+      ? COLD_STOVE
+      : stop === 'firepit_warmth' && campfireLit
+        ? AT_CAMPFIRE
+        : AT_STOP[stop];
   const list = index % 2 === 0 ? local : GENERAL;
   return list[Math.floor(index / 2) % list.length] ?? GENERAL[0] ?? 'Hi!';
 }

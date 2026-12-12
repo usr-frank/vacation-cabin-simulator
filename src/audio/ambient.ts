@@ -1,6 +1,8 @@
 // Procedural ambience: no audio files needed. Must only start from a user gesture (iOS).
 //
 //   wind  – looping brown noise through a slowly swept low-pass (softer indoors)
+//   campfire – the lakeside firepit: the same kind of crackle, deeper and airier,
+//           heard as you walk down to it
 //   fire  – woodstove crackle: a low ember rumble plus sparse random pops, its level
 //           set every frame from the fire's heat and how close the player is
 //   sizzle – a skillet supper: bright hiss with fat spits, while the meal cooks
@@ -22,6 +24,8 @@ export interface AmbientMix {
   /** What the radio plays, and how loud it is where the player stands (0–1). */
   radio: RadioStation;
   radioLevel: number;
+  /** The lakeside campfire's crackle, 0 (cold or far away) – 1 (right beside it). */
+  campfire: number;
 }
 
 export class AmbientAudio {
@@ -29,9 +33,10 @@ export class AmbientAudio {
   private windGain: GainNode | undefined;
   private windFilter: BiquadFilterNode | undefined;
   private fireGain: GainNode | undefined;
+  private campfireGain: GainNode | undefined;
   private sizzleGain: GainNode | undefined;
   private radio: RadioAudio | undefined;
-  private last = { fire: 0, indoors: 0, sizzle: 0, rock: 0 };
+  private last = { fire: 0, indoors: 0, sizzle: 0, rock: 0, campfire: 0 };
   /** Which way the chair was last rocking (+1 back, -1 forward), for the creak. */
   private rockDir = 0;
 
@@ -80,6 +85,10 @@ export class AmbientAudio {
       this.rockDir = dir;
     } else if (mix.rock === 0) {
       this.rockDir = 0;
+    }
+    if (this.campfireGain && Math.abs(mix.campfire - this.last.campfire) > 0.01) {
+      this.campfireGain.gain.setTargetAtTime(0.7 * mix.campfire, now, 0.4);
+      this.last.campfire = mix.campfire;
     }
     if (Math.abs(mix.fire - this.last.fire) > 0.01) {
       this.fireGain.gain.setTargetAtTime(0.55 * mix.fire, now, 0.3);
@@ -201,8 +210,14 @@ export class AmbientAudio {
     };
   }
 
-  /** A looping crackle: a warm ember rumble with sparse, uneven pops and snaps. */
+  /** The woodstove's crackle, and a deeper, airier one for the campfire by the lake. */
   private startFire(ctx: AudioContext): void {
+    this.fireGain = this.crackle(ctx, 1400, 0.5);
+    this.campfireGain = this.crackle(ctx, 900, 0.35);
+  }
+
+  /** A looping crackle: a warm ember rumble with sparse, uneven pops and snaps. */
+  private crackle(ctx: AudioContext, band: number, q: number): GainNode {
     const seconds = 6;
     const rate = ctx.sampleRate;
     const buffer = ctx.createBuffer(1, rate * seconds, rate);
@@ -229,12 +244,12 @@ export class AmbientAudio {
     source.loop = true;
     const tone = ctx.createBiquadFilter();
     tone.type = 'bandpass';
-    tone.frequency.value = 1400;
-    tone.Q.value = 0.5;
+    tone.frequency.value = band;
+    tone.Q.value = q;
     const gain = ctx.createGain();
     gain.gain.value = 0;
     source.connect(tone).connect(gain).connect(ctx.destination);
     source.start();
-    this.fireGain = gain;
+    return gain;
   }
 }

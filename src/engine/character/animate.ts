@@ -1,4 +1,4 @@
-import type { Skeleton } from './rig';
+import { HIP_HEIGHT, type Skeleton } from './rig';
 
 const TAU = Math.PI * 2;
 /** Speed (m/s) at which the walk is at full stride; the game's top speed. */
@@ -13,10 +13,17 @@ export interface RigPose {
 }
 const STANDING: RigPose = { sit: false, sip: false };
 
-/** Sitting: thighs forward, knees bent, hips down onto a seat about 0.5 m up. */
+/**
+ * Sitting (the rocking chair): thighs forward, knees bent, the hips just above the
+ * cushion (0.42 m), whatever the character's height, and the forearms resting along
+ * the armrests (0.72 m up, 0.3 m out) instead of through them.
+ */
 const SIT_THIGH = -1.42;
 const SIT_KNEE = 1.38;
-const SIT_DROP = -0.27;
+const SIT_HIP = 0.49;
+const SIT_ARM_OUT = 0.3;
+const SIT_ARM = 0.08;
+const SIT_FORE = -1.5;
 /** Sipping: the right hand brings the mug up to the mouth. */
 const SIP_ARM = -0.62;
 const SIP_ELBOW = -2.05;
@@ -140,16 +147,18 @@ export class CharacterAnimator {
       legR.rotation.x = lerp(legR.rotation.x, SIT_THIGH, s);
       shinL.rotation.x = lerp(shinL.rotation.x, SIT_KNEE, s);
       shinR.rotation.x = lerp(shinR.rotation.x, SIT_KNEE, s);
-      body.position.y = lerp(body.position.y, SIT_DROP, s);
+      body.position.y = lerp(body.position.y, SIT_HIP - HIP_HEIGHT * p.scale, s);
       body.position.z = lerp(body.position.z, -0.05, s);
       hips.rotation.y *= 1 - s;
       spine.rotation.x = lerp(spine.rotation.x, p.stoop - 0.12, s); // settle back
       spine.rotation.y *= 1 - s;
-      // Hands resting in the lap.
-      armL.rotation.x = lerp(armL.rotation.x, -0.42, s);
-      armR.rotation.x = lerp(armR.rotation.x, -0.42, s);
-      foreL.rotation.x = lerp(foreL.rotation.x, -0.75, s);
-      foreR.rotation.x = lerp(foreR.rotation.x, -0.75, s);
+      // Elbows out over the armrests, forearms along them.
+      armL.rotation.x = lerp(armL.rotation.x, SIT_ARM, s);
+      armR.rotation.x = lerp(armR.rotation.x, SIT_ARM, s);
+      armL.rotation.z = lerp(armL.rotation.z, SIT_ARM_OUT, s);
+      armR.rotation.z = lerp(armR.rotation.z, -SIT_ARM_OUT, s);
+      foreL.rotation.x = lerp(foreL.rotation.x, SIT_FORE, s);
+      foreR.rotation.x = lerp(foreR.rotation.x, SIT_FORE, s);
     } else {
       body.position.z = 0;
     }

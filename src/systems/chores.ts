@@ -22,6 +22,14 @@ import {
   type SipOutcome,
   type StoveOutcome,
 } from './interior';
+import {
+  groundsRecap,
+  lightFirepit,
+  overnightGrounds,
+  FIREPIT_LOGS,
+  type FirepitOutcome,
+} from './grounds';
+import { isDusk } from './interior';
 import type { GameState } from './state';
 
 export type ChoreId =
@@ -34,11 +42,21 @@ export type ChoreId =
   | 'sit-rocker'
   | 'lamp-table'
   | 'lamp-porch'
-  | 'tune-radio';
+  | 'tune-radio'
+  | 'light-firepit';
 
 /** Something the rest of the cabin (the companion, sounds) may react to. */
 export type ChoreEffect =
-  'fire-lit' | 'stoked' | 'coffee' | 'swept' | 'meal' | 'sip' | 'rocking' | 'lamp' | 'radio';
+  | 'fire-lit'
+  | 'stoked'
+  | 'coffee'
+  | 'swept'
+  | 'meal'
+  | 'sip'
+  | 'rocking'
+  | 'lamp'
+  | 'radio'
+  | 'campfire';
 
 export interface ChoreResult {
   state: GameState;
@@ -103,6 +121,19 @@ function withInterior(state: GameState, interior: InteriorState): GameState {
 }
 
 /** Pure reducer: returns a new state, never mutates the input. */
+const FIREPIT_COPY: Record<FirepitOutcome, string> = {
+  lit: 'You lay two logs in the stone ring and strike a match. The campfire crackles up, smelling of pine.',
+  'lit-at-dusk':
+    'You lay two logs in the stone ring and strike a match. Sparks drift up into the evening over the lake.',
+  'no-wood': `The firepit wants ${FIREPIT_LOGS} logs. Stack a few at the woodpile first.`,
+  burning: 'The campfire pops and settles. You hold your hands to the warmth for a while.',
+};
+
+/** Today's warm recap lines, indoors and out. */
+export function todayRecap(state: GameState): string[] {
+  return dayRecap(state.interior.today, groundsRecap(state.grounds));
+}
+
 export function performChore(state: GameState, chore: ChoreId): ChoreResult {
   switch (chore) {
     case 'stack-firewood': {
@@ -187,6 +218,19 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
       if (interior.radio !== 'off') result.effect = 'radio';
       return result;
     }
+    case 'light-firepit': {
+      const r = lightFirepit(state.grounds, state.cabin.firewood, isDusk(state.interior.today));
+      const lit = r.outcome === 'lit' || r.outcome === 'lit-at-dusk';
+      const result: ChoreResult = {
+        state: lit
+          ? { ...state, grounds: r.grounds, cabin: { ...state.cabin, firewood: r.firewood } }
+          : state,
+        message: FIREPIT_COPY[r.outcome],
+        paper: lit,
+      };
+      if (lit) result.effect = 'campfire';
+      return result;
+    }
     case 'sit-rocker': {
       const interior = sitRockingChair(state.interior);
       return {
@@ -200,12 +244,17 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
 
 /** Turn in for the night: the fire burns down, dust settles, and a new day begins. */
 export function restUntilMorning(state: GameState): ChoreResult & { recap: string[] } {
-  const recap = dayRecap(state.interior.today);
+  const recap = todayRecap(state);
   const day = state.day + 1;
   const page = calendarPage(day);
   const season = page.dayOfSeason === 1 ? ` ${capitalize(page.season)} is here.` : '';
   return {
-    state: { ...state, day, interior: overnight(state.interior) },
+    state: {
+      ...state,
+      day,
+      interior: overnight(state.interior),
+      grounds: overnightGrounds(),
+    },
     message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season}`,
     paper: true,
     recap,

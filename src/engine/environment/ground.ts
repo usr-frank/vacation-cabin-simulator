@@ -1,23 +1,32 @@
 import {
   CanvasTexture,
-  CircleGeometry,
   Mesh,
   MeshStandardMaterial,
   MeshStandardNodeMaterial,
+  Path,
+  PlaneGeometry,
   RepeatWrapping,
-  RingGeometry,
   SRGBColorSpace,
+  Shape,
+  ShapeGeometry,
   type Scene,
 } from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
 import type { ResourceBag } from '../disposal';
-import { PATH_BRANCH, PATH_MAIN } from '../../systems/layout';
+import { PATHS, shoreDistance, terrainHeight } from '../../systems/layout';
 
-/** Textured clearing: a 64 m disc painted on a 1024² canvas (~6 cm/px), ringed by plain grass. */
-const CENTER = { x: 0, z: -5 };
-const RADIUS = 32;
+/**
+ * The painted grounds: the clearing, the paths and the lake's shore and bed, as one
+ * 1024² canvas (~11 cm/px) draped over a gently shaped heightfield. Plain grass runs
+ * on to the horizon beyond it.
+ */
+const AREA = { minX: -56, maxX: 56, minZ: -48, maxZ: 74 };
+const WIDTH = AREA.maxX - AREA.minX;
+const DEPTH = AREA.maxZ - AREA.minZ;
+/** Heightfield cell size (m): fine enough for a smooth shoreline. */
+const CELL = 1.2;
 const SIZE = 1024;
-const GRASS = '#6d7a3f'; // outer ring colour; the canvas fades to it at the rim
+const GRASS = '#6d7a3f'; // outer grass colour; the canvas fades to it at its edges
 
 function seeded(seed: number): () => number {
   let s = seed;
@@ -25,13 +34,10 @@ function seeded(seed: number): () => number {
 }
 
 function toCanvas(x: number, z: number): [number, number] {
-  return [
-    ((x - (CENTER.x - RADIUS)) / (2 * RADIUS)) * SIZE,
-    ((z - (CENTER.z - RADIUS)) / (2 * RADIUS)) * SIZE,
-  ];
+  return [((x - AREA.minX) / WIDTH) * SIZE, ((z - AREA.minZ) / DEPTH) * SIZE];
 }
 
-const PX_PER_M = SIZE / (2 * RADIUS);
+const PX_PER_M = SIZE / Math.max(WIDTH, DEPTH);
 
 function strokePath(ctx: CanvasRenderingContext2D, pts: [number, number][], widthM: number): void {
   const p = pts.map(([x, z]) => toCanvas(x, z));
@@ -83,20 +89,17 @@ function paintGround(): HTMLCanvasElement {
     ctx.fillRect(rand() * SIZE, rand() * SIZE, 1.5, 1.5 + rand() * 2.5);
   }
 
-  // Dirt path: soft worn edge, then packed centre, then grit.
+  paintShore(ctx);
+
+  // Dirt paths: soft worn edge, then packed centre, then grit.
   ctx.strokeStyle = 'rgba(120, 92, 58, 0.55)';
-  strokePath(ctx, PATH_MAIN, 2.4);
-  strokePath(ctx, PATH_BRANCH, 1.9);
+  for (const p of PATHS) strokePath(ctx, p.points, p.width + 0.8);
   ctx.strokeStyle = '#9b7a52';
-  strokePath(ctx, PATH_MAIN, 1.55);
-  strokePath(ctx, PATH_BRANCH, 1.15);
+  for (const p of PATHS) strokePath(ctx, p.points, p.width);
   ctx.strokeStyle = 'rgba(176, 142, 100, 0.55)';
-  strokePath(ctx, PATH_MAIN, 0.7);
-  // Grit and pebbles scattered along the path polyline.
-  for (const [pts, halfWidth] of [
-    [PATH_MAIN, 0.75],
-    [PATH_BRANCH, 0.55],
-  ] as const) {
+  for (const p of PATHS) if (p.width > 1.2) strokePath(ctx, p.points, p.width * 0.45);
+  // Grit and pebbles scattered along the path polylines.
+  for (const [pts, halfWidth] of PATHS.map((p) => [p.points, p.width / 2] as const)) {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
@@ -115,20 +118,69 @@ function paintGround(): HTMLCanvasElement {
     }
   }
 
-  // Fade the rim to the outer grass colour so the disc edge is invisible.
-  const fade = ctx.createRadialGradient(
-    SIZE / 2,
-    SIZE / 2,
-    SIZE * 0.36,
-    SIZE / 2,
-    SIZE / 2,
-    SIZE / 2,
-  );
-  fade.addColorStop(0, `${GRASS}00`);
-  fade.addColorStop(1, GRASS);
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, SIZE, SIZE);
+  // Fade the edges to the outer grass colour so the seam is invisible.
+  const band = SIZE * 0.08;
+  for (const [x0, y0, x1, y1] of [
+    [0, 0, band, 0],
+    [SIZE, 0, SIZE - band, 0],
+    [0, 0, 0, band],
+    [0, SIZE, 0, SIZE - band],
+  ] as const) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, GRASS);
+    g.addColorStop(1, `${GRASS}00`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+  }
   return canvas;
+}
+
+/**
+ * The lake's shore: a sandy, pebbly margin, dark wet mud at the waterline and a deep
+ * lakebed below, from the layout's shore distance (sampled coarsely, drawn smoothly).
+ */
+function paintShore(ctx: CanvasRenderingContext2D): void {
+  const n = 256;
+  const mask = document.createElement('canvas');
+  mask.width = mask.height = n;
+  const mctx = mask.getContext('2d');
+  if (!mctx) return;
+  const img = mctx.createImageData(n, n);
+  const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = AREA.minX + ((i + 0.5) / n) * WIDTH;
+      const z = AREA.minZ + ((j + 0.5) / n) * DEPTH;
+      const s = shoreDistance(x, z);
+      const k = (j * n + i) * 4;
+      if (s > 3.2) continue; // grass: leave transparent
+      let rgb: [number, number, number];
+      let alpha: number;
+      if (s > 0.6) {
+        // Dry sand and pebbles, blending into the grass.
+        const t = (s - 0.6) / 2.6;
+        rgb = [168, 146, 104];
+        alpha = 1 - t * t;
+      } else if (s > -1.2) {
+        // Wet mud at the waterline.
+        const t = (s + 1.2) / 1.8;
+        rgb = [mix(78, 120, t), mix(70, 100, t), mix(52, 70, t)];
+        alpha = 1;
+      } else {
+        // The lakebed, darkening as it deepens.
+        const t = Math.min(1, (-1.2 - s) / 6);
+        rgb = [mix(78, 44, t), mix(76, 54, t), mix(56, 48, t)];
+        alpha = 1;
+      }
+      img.data[k] = rgb[0];
+      img.data[k + 1] = rgb[1];
+      img.data[k + 2] = rgb[2];
+      img.data[k + 3] = Math.round(alpha * 255);
+    }
+  }
+  mctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(mask, 0, 0, SIZE, SIZE);
 }
 
 /** Metres covered by one repeat of the detail tile. */
@@ -193,21 +245,46 @@ export function addGround(scene: Scene, bag: ResourceBag): void {
   detail.anisotropy = 8;
 
   // TSL (no custom GLSL): painted map × tiling grain, where mid-grey grain = ×1.
-  const discMat = bag.track(new MeshStandardNodeMaterial({ roughness: 1 }));
-  const repeats = (RADIUS * 2) / DETAIL_TILE_M;
-  const grain = texture(detail, uv().mul(repeats)).r.sub(0.5).mul(DETAIL_CONTRAST).add(1);
-  discMat.colorNode = texture(tex).mul(grain);
-  const disc = new Mesh(bag.track(new CircleGeometry(RADIUS, 96)), discMat);
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.set(CENTER.x, 0, CENTER.z);
-  disc.receiveShadow = true;
+  const mat = bag.track(new MeshStandardNodeMaterial({ roughness: 1 }));
+  const grain = texture(detail, uv().mul(Math.max(WIDTH, DEPTH) / DETAIL_TILE_M))
+    .r.sub(0.5)
+    .mul(DETAIL_CONTRAST)
+    .add(1);
+  mat.colorNode = texture(tex).mul(grain);
 
-  const ring = new Mesh(
-    bag.track(new RingGeometry(RADIUS, 260, 96, 1)),
+  // The heightfield: flat land that slopes gently down into the lake basin.
+  const geo = new PlaneGeometry(WIDTH, DEPTH, Math.round(WIDTH / CELL), Math.round(DEPTH / CELL));
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((AREA.minX + AREA.maxX) / 2, 0, (AREA.minZ + AREA.maxZ) / 2);
+  const pos = geo.attributes.position;
+  if (pos) {
+    for (let i = 0; i < pos.count; i++) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)));
+    pos.needsUpdate = true;
+  }
+  geo.computeVertexNormals();
+  const ground = new Mesh(bag.track(geo), mat);
+  ground.receiveShadow = true;
+
+  // Plain grass to the horizon, with a hole where the painted grounds lie.
+  const far = 420;
+  const outline = new Shape();
+  outline.moveTo(-far, -far);
+  outline.lineTo(far, -far);
+  outline.lineTo(far, far);
+  outline.lineTo(-far, far);
+  outline.closePath();
+  // Shape space is (x, -z) once laid flat.
+  const hole = new Path();
+  hole.moveTo(AREA.minX, -AREA.maxZ);
+  hole.lineTo(AREA.minX, -AREA.minZ);
+  hole.lineTo(AREA.maxX, -AREA.minZ);
+  hole.lineTo(AREA.maxX, -AREA.maxZ);
+  hole.closePath();
+  outline.holes.push(hole);
+  const outer = new Mesh(
+    bag.track(new ShapeGeometry(outline).rotateX(-Math.PI / 2)),
     bag.track(new MeshStandardMaterial({ color: GRASS, roughness: 1 })),
   );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.copy(disc.position);
-  ring.receiveShadow = true;
-  scene.add(disc, ring);
+  outer.receiveShadow = true;
+  scene.add(ground, outer);
 }

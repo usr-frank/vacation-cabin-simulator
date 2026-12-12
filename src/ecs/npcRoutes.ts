@@ -5,7 +5,16 @@
 // stump, the furniture and the player.
 
 import type { NpcStopId } from '../systems/companion';
-import { DOOR, PORCH_FRONT_Z, PROPS, STEPS_FRONT_Z, WOODPILE, CABIN } from '../systems/layout';
+import {
+  CABIN,
+  DOCK,
+  DOOR,
+  FIREPIT,
+  PORCH_FRONT_Z,
+  PROPS,
+  STEPS_FRONT_Z,
+  WOODPILE,
+} from '../systems/layout';
 
 export interface Point {
   x: number;
@@ -68,9 +77,31 @@ export const STOPS: Record<NpcStopId, StopDef> = {
     lookAt: { x: -7, z: 7 },
     pause: [4, 7],
   },
-  // At the edge of the pines, looking into the forest.
+  // Down the lake path to warm up by the stone firepit, between two of its benches.
+  firepit_warmth: {
+    route: [
+      { x: -0.4, z: 8 },
+      { x: 0.4, z: 12.5 },
+      { x: FIREPIT.x - 1.6, z: FIREPIT.z - 1.6 },
+    ],
+    lookAt: { x: FIREPIT.x, z: FIREPIT.z },
+    pause: [6, 9],
+  },
+  // Out to the end of the dock, looking over the misty water to the mountains.
+  dock_view: {
+    route: [
+      { x: -1.8, z: 15.8 },
+      { x: DOCK.x, z: DOCK.z0 + 0.5 },
+      { x: DOCK.x, z: DOCK.z1 - 1.0 },
+    ],
+    lookAt: { x: -10, z: 46 },
+    pause: [7, 10],
+  },
+  // Back up the shore to the edge of the pines, looking into the forest.
   pine_edge: {
     route: [
+      { x: DOCK.x, z: DOCK.z0 + 0.5 },
+      { x: -8, z: 9 },
       { x: -8, z: -1 },
       { x: -14.5, z: -7.5 },
     ],

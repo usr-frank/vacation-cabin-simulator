@@ -523,6 +523,7 @@ DOOR_H = 2.1
 DOOR_HINGE = (-0.58, -HALF_D + 0.06, FLOOR)  # left jamb, inside the wall
 ROCKER_AT = (2.05, -4.55, FLOOR)  # porch rocking chair: deck point under the seat
 ROCKER_ROT = -0.45  # angled toward the clearing
+BED_AT = ((-KNEE_X + 0.02 - 0.45) / 2, HALF_D - WALL_T - 0.52, FLOOR)  # floor point under the bed's middle
 
 
 def roof_normal(side: int) -> tuple[float, float]:
@@ -554,8 +555,8 @@ def on_slope(name: str, mat, side: int, x: float, y: float, size, offset: float)
     return b
 
 
-def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bpy.types.Object], list[bpy.types.Object]]:
-    """Returns (atlas_objects, glass_objects, door_objects)."""
+def build(mats) -> tuple[list[bpy.types.Object], ...]:
+    """Returns (atlas_objects, glass_objects, door_objects, chair_objects, bed_objects)."""
     solid: list[bpy.types.Object] = []
     glass: list[bpy.types.Object] = []
     door: list[bpy.types.Object] = []
@@ -724,27 +725,28 @@ def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bp
                  (0.3, 0.07, 0.025), (0.0, 0.55, a)))
     add(blob("FernCrown", mats["fern"], (hx, hy, hz + 0.1), (0.17, 0.17, 0.09)))
 
-    # Rocking chair on the porch, angled toward the view.
+    # Rocking chair on the porch, angled toward the view. Roomy enough (arms at ±0.3 m)
+    # that a seated character's arms rest on the armrests instead of through them.
     chair: list[bpy.types.Object] = []
-    seat_z = 0.43
-    for x in (-0.25, 0.25):
+    seat_z = 0.35
+    for x in (-0.3, 0.3):
         rocker = [(-0.42 + 0.84 * k / 8, 0.06 * ((k - 4) / 4) ** 2) for k in range(9)]
         outline = rocker + [(y, z + 0.05) for y, z in reversed(rocker)]
         chair.append(prism_x(f"Rocker{x}", mats["door"], outline, x - 0.025, x + 0.025))
         for y in (-0.2, 0.2):
             chair.append(box(f"Leg{x}{y}", mats["door"], (x, y, (seat_z + 0.05) / 2), (0.045, 0.045, seat_z), 0.005))
-        chair.append(box(f"Arm{x}", mats["door"], (x, -0.02, seat_z + 0.24), (0.06, 0.5, 0.04), 0.008))
-        chair.append(box(f"ArmPost{x}", mats["door"], (x, -0.22, seat_z + 0.12), (0.04, 0.04, 0.24), 0.0))
-        back = box(f"BackPost{x}", mats["door"], (x, 0.27, seat_z + 0.38), (0.05, 0.05, 0.8), 0.006)
+        chair.append(box(f"Arm{x}", mats["door"], (x, -0.02, seat_z + 0.35), (0.06, 0.5, 0.04), 0.008))
+        chair.append(box(f"ArmPost{x}", mats["door"], (x, -0.22, seat_z + 0.175), (0.04, 0.04, 0.35), 0.0))
+        back = box(f"BackPost{x}", mats["door"], (x, 0.27, seat_z + 0.42), (0.05, 0.05, 0.88), 0.006)
         back.rotation_euler = (-0.18, 0, 0)
         chair.append(back)
-    chair.append(box("Seat", mats["door"], (0, 0, seat_z), (0.52, 0.48, 0.05), 0.01))
-    chair.append(box("Cushion", mats["flower_a"], (0, -0.02, seat_z + 0.045), (0.44, 0.4, 0.05), 0.02))
-    for k in range(4):
-        slat = box(f"Slat{k}", mats["door"], (-0.15 + k * 0.1, 0.29, seat_z + 0.42), (0.05, 0.02, 0.6), 0.004)
+    chair.append(box("Seat", mats["door"], (0, 0, seat_z), (0.62, 0.48, 0.05), 0.01))
+    chair.append(box("Cushion", mats["flower_a"], (0, -0.02, seat_z + 0.045), (0.52, 0.4, 0.05), 0.02))
+    for k in range(5):
+        slat = box(f"Slat{k}", mats["door"], (-0.2 + k * 0.1, 0.29, seat_z + 0.47), (0.05, 0.02, 0.66), 0.004)
         slat.rotation_euler = (-0.18, 0, 0)
         chair.append(slat)
-    top = box("TopRail", mats["door"], (0, 0.35, seat_z + 0.74), (0.58, 0.04, 0.07), 0.008)
+    top = box("TopRail", mats["door"], (0, 0.35, seat_z + 0.82), (0.68, 0.04, 0.07), 0.008)
     top.rotation_euler = (-0.18, 0, 0)
     chair.append(top)
     place(chair, ROCKER_AT, rot_z=ROCKER_ROT)
@@ -763,15 +765,17 @@ def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bp
     for y in (-1.6, 1.6):
         add(box(f"Collar{y}", mats["beam"], (0, y, collar_z), (2 * collar_half, 0.14, 0.18), 0.01))
 
-    # Bed along the back wall (left): frame, mattress, quilt and pillow.
+    # Bed along the back wall (left): frame, mattress, quilt and pillow. Its own node
+    # ("Bed") so the game can give it the same soft highlight as the other props.
+    bed: list[bpy.types.Object] = []
     bx0, bx1, by0, by1 = -KNEE_X + 0.02, -0.45, inner_d - 1.03, inner_d - 0.01
     bcx, bcy, bw, bd = (bx0 + bx1) / 2, (by0 + by1) / 2, bx1 - bx0, by1 - by0
-    add(box("BedFrame", mats["beam"], (bcx, bcy, FLOOR + 0.16), (bw, bd, 0.24), 0.02))
-    add(box("Headboard", mats["beam"], (bx0 + 0.04, bcy, FLOOR + 0.5), (0.07, bd, 0.9), 0.015))
-    add(box("Footboard", mats["beam"], (bx1 - 0.04, bcy, FLOOR + 0.36), (0.07, bd, 0.6), 0.015))
-    add(box("Mattress", mats["linen"], (bcx, bcy, FLOOR + 0.35), (bw - 0.14, bd - 0.06, 0.16), 0.04))
-    add(box("Quilt", mats["quilt"], (bcx + 0.22, bcy - 0.01, FLOOR + 0.44), (bw - 0.6, bd - 0.02, 0.05), 0.02))
-    add(blob("Pillow", mats["linen"], (bx0 + 0.32, bcy, FLOOR + 0.48), (0.18, 0.32, 0.07)))
+    bed.append(box("BedFrame", mats["beam"], (bcx, bcy, FLOOR + 0.16), (bw, bd, 0.24), 0.02))
+    bed.append(box("Headboard", mats["beam"], (bx0 + 0.04, bcy, FLOOR + 0.5), (0.07, bd, 0.9), 0.015))
+    bed.append(box("Footboard", mats["beam"], (bx1 - 0.04, bcy, FLOOR + 0.36), (0.07, bd, 0.6), 0.015))
+    bed.append(box("Mattress", mats["linen"], (bcx, bcy, FLOOR + 0.35), (bw - 0.14, bd - 0.06, 0.16), 0.04))
+    bed.append(box("Quilt", mats["quilt"], (bcx + 0.22, bcy - 0.01, FLOOR + 0.44), (bw - 0.6, bd - 0.02, 0.05), 0.02))
+    bed.append(blob("Pillow", mats["linen"], (bx0 + 0.32, bcy, FLOOR + 0.48), (0.18, 0.32, 0.07)))
 
     # Dresser with books under the wall calendar (back right).
     dx0, dx1, dy0 = 0.75, KNEE_X - 0.02, inner_d - 0.43
@@ -803,7 +807,7 @@ def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bp
     glass.append(cone("LampChimney", mats["glow"], (tx, ty, FLOOR + 0.87), 0.06, 0.04, 0.22, 10))
     add(box("TableBook", mats["quilt"], (tx + 0.12, ty - 0.14, FLOOR + 0.635), (0.18, 0.13, 0.03), 0.004))
 
-    return solid, glass, door, chair
+    return solid, glass, door, chair, bed
 
 
 def add_marker(name: str, location) -> None:
@@ -1074,7 +1078,7 @@ def main() -> None:
         "glow": glow_material("WindowGlow"),
     }
 
-    solid, glass, door_parts, chair_parts = build(mats)
+    solid, glass, door_parts, chair_parts, bed_parts = build(mats)
     add_marker("Lantern", (-0.95, -HALF_D - 0.35, FLOOR + 1.95))
     add_marker("ChimneyTop", (HALF_W + 0.25, 1.0, 4.95))
     add_marker("InteriorLamp", (-2.05, -1.0, FLOOR + 0.95))
@@ -1082,29 +1086,30 @@ def main() -> None:
     cabin = join(solid, "Cabin")
     door = join(door_parts, "Door")
     chair = join(chair_parts, "RockingChair")
+    bed = join(bed_parts, "Bed")
     windows = join(glass, "WindowGlass")
     remove_ground_faces(cabin)
-    unwrap([cabin, door, chair])
+    unwrap([cabin, door, chair, bed])
 
-    color, normal = bake_atlas([cabin, door, chair], args.size, args.samples)
+    color, normal = bake_atlas([cabin, door, chair, bed], args.size, args.samples)
     final = atlas_material(color, normal)
-    use_material(cabin, final)
-    use_material(door, final)
-    use_material(chair, final)
+    for o in (cabin, door, chair, bed):
+        use_material(o, final)
     # Glass keeps only the emissive WindowGlow material (no UVs needed).
     use_material(windows, mats["glow"])
 
     for o in bpy.context.scene.objects:
-        o.select_set(o in (cabin, door, chair, windows))
+        o.select_set(o in (cabin, door, chair, bed, windows))
     bpy.context.view_layer.objects.active = cabin
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     set_origin(door, DOOR_HINGE)
     set_origin(chair, ROCKER_AT)
+    set_origin(bed, BED_AT)
     for name in list(bpy.data.materials.keys()):
         if name not in ("CabinAtlas", "WindowGlow"):
             bpy.data.materials.remove(bpy.data.materials[name])
 
-    print(f"· {triangles((cabin, door, chair, windows))} triangles")
+    print(f"· {triangles((cabin, door, chair, bed, windows))} triangles")
 
     if args.blend:
         color.pack()

@@ -16,13 +16,15 @@ import {
   type HairStyleId,
 } from './character';
 
-/** Scenic stops on the companion's stroll, in loop order (two of them indoors). */
+/** Scenic stops on the companion's stroll, in loop order (two indoors, two by the lake). */
 export const NPC_STOPS = [
   'porch_view',
   'stove_warmup', // inside: warming up by the woodstove
   'admire_interior', // inside: taking in the cabin
   'woodpile_check',
   'clearing_stroll',
+  'firepit_warmth', // by the stone firepit, looking out over the lake
+  'dock_view', // at the end of the dock
   'pine_edge',
 ] as const;
 export type NpcStopId = (typeof NPC_STOPS)[number];

@@ -18,7 +18,16 @@ import { float, instanceIndex, positionLocal, sin, time, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ResourceBag } from '../disposal';
 import type { CircleCollider } from '../../ecs/components';
-import { CABIN, PATH_BRANCH, PATH_MAIN, WOODPILE } from '../../systems/layout';
+import {
+  CABIN,
+  DOCK,
+  FALLEN_LOGS,
+  FIREPIT,
+  PATHS,
+  SHED,
+  shoreDistance,
+  WOODPILE,
+} from '../../systems/layout';
 
 const CANOPY_HEIGHT = 5.2;
 
@@ -60,7 +69,7 @@ function swayMaterial(
 }
 
 function nearPath(x: number, z: number, clearance: number): boolean {
-  for (const pts of [PATH_MAIN, PATH_BRANCH]) {
+  for (const { points: pts } of PATHS) {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
@@ -74,11 +83,36 @@ function nearPath(x: number, z: number, clearance: number): boolean {
   return false;
 }
 
-/** Keeps scenery off the cabin, woodpile and (within `pathClearance` m) the path. */
-function blocked(x: number, z: number, pathClearance = 1.2): boolean {
+/**
+ * Keeps scenery off the cabin, woodpile, tool shed, firepit, dock and the lake (and
+ * within `pathClearance` m of the paths).
+ */
+function blocked(
+  x: number,
+  z: number,
+  pathClearance = 1.2,
+  shoreClearance = 2.5,
+  keepMeadowOpen = true,
+): boolean {
   const inCabin = Math.abs(x - CABIN.x) < 5.5 && z > CABIN.z - 5.5 && z < CABIN.z + 7.5;
   const inWoodpile = Math.hypot(x - WOODPILE.x, z - WOODPILE.z) < 1.8;
-  return inCabin || inWoodpile || nearPath(x, z, pathClearance);
+  const inShed = x > SHED.x - 3.2 && x < SHED.x + 5.6 && z > SHED.z - 2.6 && z < SHED.z + 3.4;
+  const byFire = Math.hypot(x - FIREPIT.x, z - FIREPIT.z) < 4.2;
+  const byDock = Math.abs(x - DOCK.x) < 3 && z > DOCK.z0 - 3 && z < DOCK.z1 + 2;
+  const onLog = FALLEN_LOGS.some((l) => Math.hypot(x - l.x, z - l.z) < 1.6);
+  // The meadow running down to the lake stays open, so the porch looks out over the water.
+  const inMeadow = keepMeadowOpen && z > 6 && z < 64 && x > -22 && x < 18;
+  return (
+    inMeadow ||
+    inCabin ||
+    inWoodpile ||
+    inShed ||
+    byFire ||
+    byDock ||
+    onLog ||
+    shoreDistance(x, z) < shoreClearance ||
+    nearPath(x, z, pathClearance)
+  );
 }
 
 export function addForest(scene: Scene, bag: ResourceBag): CircleCollider[] {
@@ -140,14 +174,15 @@ export function addForest(scene: Scene, bag: ResourceBag): CircleCollider[] {
   const tuftGeo = bag.track(merged);
   const tuftMat = bag.track(swayMaterial(0.05, 1.8, 0.42, 1));
   tuftMat.side = DoubleSide;
-  const TUFTS = 900;
+  const TUFTS = 1100;
   const tufts = new InstancedMesh(tuftGeo, tuftMat, TUFTS);
   const grassTints = ['#6f8a3e', '#7f9446', '#5f7a38', '#93984f', '#6b8440'];
   for (let i = 0; i < TUFTS;) {
-    const x = (rand() - 0.5) * 50;
-    const z = -5 + (rand() - 0.5) * 50;
-    if (blocked(x, z, 0.95)) continue; // tufts may line the path edges
-    if (Math.hypot(x, z + 5) > 25) continue;
+    const x = (rand() - 0.5) * 56;
+    const z = -2 + (rand() - 0.5) * 56;
+    // Tufts may line the path edges and the shore, and grow in the open meadow.
+    if (blocked(x, z, 0.95, 0.8, false)) continue;
+    if (Math.hypot(x, z + 2) > 28) continue;
     q.setFromAxisAngle(yAxis, rand() * Math.PI * 2);
     m.compose(p.set(x, 0, z), q, s.setScalar(0.7 + rand() * 0.8));
     tufts.setMatrixAt(i, m);

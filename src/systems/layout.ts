@@ -178,8 +178,164 @@ export function ceilingAt(x: number): number {
   return EAVE_Y + ((EAVE_X - d) * (RIDGE_UNDER - EAVE_Y)) / EAVE_X - 0.05;
 }
 
+// --- The grounds beyond the clearing: lake, dock, firepit, tool shed -------------
+
+/** One round "pool" of the lake: the shoreline is the smooth union of these circles. */
+export interface Pool {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/** Still water level: the ground dips below it to make the lake. */
+export const WATER_Y = -0.32;
+
+/**
+ * The lake, out past the end of the path (in front of the cabin, a little to the
+ * left), stretching away toward the mountains. Its near cove reaches z ≈ 22.
+ */
+export const LAKE: readonly Pool[] = [
+  { x: -8, z: 33, r: 11 },
+  { x: -24, z: 38, r: 13 },
+  { x: 8, z: 41, r: 11 },
+  { x: -10, z: 50, r: 16 },
+  { x: -30, z: 54, r: 12 },
+  { x: 12, z: 56, r: 12 },
+];
+/** Smoothing (m) where the pools meet, so the shore curves instead of pinching. */
+const LAKE_BLEND = 3;
+/** The lake's bounding box, with a margin for the shore slope. */
+export const LAKE_BOUNDS: Rect = (() => {
+  const pad = 4;
+  return {
+    minX: Math.min(...LAKE.map((p) => p.x - p.r)) - pad,
+    maxX: Math.max(...LAKE.map((p) => p.x + p.r)) + pad,
+    minZ: Math.min(...LAKE.map((p) => p.z - p.r)) - pad,
+    maxZ: Math.max(...LAKE.map((p) => p.z + p.r)) + pad,
+  };
+})();
+
+/**
+ * Signed distance (m) from (x, z) to the lake shore: positive on land, negative over
+ * the water. The pools are blended with a smooth minimum.
+ */
+export function shoreDistance(x: number, z: number): number {
+  const b = LAKE_BOUNDS;
+  if (x < b.minX - 20 || x > b.maxX + 20 || z < b.minZ - 20 || z > b.maxZ + 20) return 20;
+  let sum = 0;
+  for (const p of LAKE) sum += Math.exp(-(Math.hypot(x - p.x, z - p.z) - p.r) / LAKE_BLEND);
+  return -LAKE_BLEND * Math.log(sum);
+}
+
+const smooth = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+/** Bare ground height around the lake: flat land, a soft shore slope, then the lakebed. */
+export function terrainHeight(x: number, z: number): number {
+  const s = shoreDistance(x, z);
+  if (s >= 1.5) return 0;
+  const slope = -(1 - smooth((s + 2.5) / 4));
+  return s < -2.5 ? slope - Math.min(1.6, (-2.5 - s) * 0.12) : slope;
+}
+
+/** The weathered dock: a walkway running out over the water from the end of the path. */
+export const DOCK = { x: -6.4, z0: 18.6, z1: 27.2, halfWidth: 0.8, y: 0.05 } as const;
+/** The canoe, moored beside the end of the dock (its bow points along +Z). */
+export const CANOE: Placement = { x: DOCK.x + 1.55, z: 25.4, rotation: 0.08 };
+/** A little pile of flat stones on the shore by the dock, saved for stone skipping. */
+export const SKIP_STONES = { x: -4.5, z: 21.3 } as const;
+
+/** The stone firepit, with log benches round it, looking out toward the lake. */
+export const FIREPIT = { x: 2.8, z: 15.6, r: 0.85 } as const;
+/** Log benches round the firepit (south, west and east; the lake side stays open). */
+export const FIREPIT_BENCHES: readonly Placement[] = [
+  { x: FIREPIT.x, z: FIREPIT.z - 2.1, rotation: 0 },
+  { x: FIREPIT.x - 2.1, z: FIREPIT.z, rotation: Math.PI / 2 },
+  { x: FIREPIT.x + 2.1, z: FIREPIT.z, rotation: Math.PI / 2 },
+];
+/** Half length and half depth of a log bench. */
+export const BENCH = { halfLength: 0.8, halfDepth: 0.25 } as const;
+
+/**
+ * The timber tool shed, tucked to the right of the clearing beyond the woodpile, door
+ * facing +Z. Its lean-to on the +X side shelters the ATV and the lawn mower.
+ */
+export const SHED = { x: 10.5, z: -11, halfW: 1.5, halfD: 1.2 } as const;
+export const LEAN_TO: Rect = {
+  minX: SHED.x + SHED.halfW,
+  maxX: SHED.x + 4.3,
+  minZ: SHED.z - 1.2,
+  maxZ: SHED.z + 1.45,
+};
+export const ATV: Placement = { x: SHED.x + 3.35, z: SHED.z + 0.1, rotation: 0 };
+export const MOWER: Placement = { x: SHED.x + 2.05, z: SHED.z + 0.35, rotation: 0.15 };
+/** Garden tools stacked in a rack against the shed's left wall (facing away from it, -X). */
+export const TOOL_RACK: Placement = {
+  x: SHED.x - SHED.halfW - 0.35,
+  z: SHED.z + 0.2,
+  rotation: -Math.PI / 2,
+};
+
+/** Outdoor footprints bodies walk around: the shed and lean-to, the tool rack, the benches. */
+export const GROUND_COLLIDERS: Rect[] = [
+  {
+    minX: SHED.x - SHED.halfW,
+    maxX: SHED.x + SHED.halfW,
+    minZ: SHED.z - SHED.halfD,
+    maxZ: SHED.z + SHED.halfD,
+  },
+  LEAN_TO,
+  {
+    minX: TOOL_RACK.x - 0.3,
+    maxX: TOOL_RACK.x + 0.3,
+    minZ: TOOL_RACK.z - 0.75,
+    maxZ: TOOL_RACK.z + 0.75,
+  },
+  ...FIREPIT_BENCHES.map((b) => {
+    const along = Math.abs(Math.sin(b.rotation)) > 0.5;
+    const hx = along ? BENCH.halfDepth : BENCH.halfLength;
+    const hz = along ? BENCH.halfLength : BENCH.halfDepth;
+    return { minX: b.x - hx, maxX: b.x + hx, minZ: b.z - hz, maxZ: b.z + hz };
+  }),
+];
+
+/** Fallen logs along the trails (each about 2 m long, lying along its rotation). */
+export const FALLEN_LOGS: readonly Placement[] = [
+  { x: -3.6, z: 10.6, rotation: 0.7 },
+  { x: 5.6, z: 11.2, rotation: -0.35 },
+  { x: -10.5, z: 13.5, rotation: 1.25 },
+  { x: 13.2, z: -4.5, rotation: 0.4 },
+  { x: -12.5, z: 1.5, rotation: 2.1 },
+];
+/** Two round colliders per fallen log, along its length. */
+export const FALLEN_LOG_COLLIDERS: { x: number; z: number; r: number }[] = FALLEN_LOGS.flatMap(
+  (l) =>
+    [-0.55, 0.55].map((t) => ({
+      x: l.x + Math.sin(l.rotation) * t,
+      z: l.z + Math.cos(l.rotation) * t,
+      r: 0.32,
+    })),
+);
+
+/** True when (x, z) is on the dock's deck. */
+export function onDock(x: number, z: number): boolean {
+  return Math.abs(x - DOCK.x) <= DOCK.halfWidth && z >= DOCK.z0 && z <= DOCK.z1;
+}
+
+/** Bodies keep this far (m) up the shore from the waterline. */
+const SHORE_MARGIN = 0.45;
+
+/** True where nobody can walk: the lake (the dock's deck excepted). */
+export function inWater(x: number, z: number): boolean {
+  return !onDock(x, z) && shoreDistance(x, z) < SHORE_MARGIN;
+}
+
 /** Ground height: floorboards and porch deck at FLOOR, the steps as a gentle ramp, else 0. */
 export function heightAt(x: number, z: number): number {
+  if (onDock(x, z)) return DOCK.y;
+  if (z > 12) return terrainHeight(x, z);
   const dx = x - CABIN.x;
   if (Math.abs(dx) <= HALF_W + 0.2 && z >= CABIN.z - HALF_D && z <= PORCH_FRONT_Z) return FLOOR;
   if (Math.abs(dx) <= STEPS_HALF_W + 0.3 && z > PORCH_FRONT_Z && z < STEPS_FRONT_Z + 0.15) {
@@ -202,4 +358,26 @@ export const PATH_BRANCH: [number, number][] = [
   [2.2, -4.6],
   [3.6, -6.4],
   [WOODPILE.x - 0.1, WOODPILE.z + 1.2],
+];
+/** From the start of the path down to the lake: past the firepit to the dock. */
+export const PATH_LAKE: [number, number][] = [
+  [0.6, 9],
+  [0.3, 12.5],
+  [-2.2, 16],
+  [-5.2, 18.2],
+  [DOCK.x, DOCK.z0 + 0.4],
+];
+/** On from the woodpile round to the tool shed's door. */
+export const PATH_SHED: [number, number][] = [
+  [WOODPILE.x - 0.1, WOODPILE.z + 1.2],
+  [7.2, -7.2],
+  [9.6, -8.4],
+  [SHED.x, SHED.z + SHED.halfD + 0.5],
+];
+/** Every dirt path, with its width (m). */
+export const PATHS: readonly { points: [number, number][]; width: number }[] = [
+  { points: PATH_MAIN, width: 1.55 },
+  { points: PATH_BRANCH, width: 1.15 },
+  { points: PATH_LAKE, width: 1.3 },
+  { points: PATH_SHED, width: 1.0 },
 ];

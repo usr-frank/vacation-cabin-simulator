@@ -52,6 +52,8 @@ export interface Cabin {
   readonly ready: Promise<void>;
   /** The porch rocking chair (a tap target; it rocks while someone sits in it). */
   readonly rocker: Object3D | undefined;
+  /** The bed (its own node in cabin.glb), for the focus glow and taps. */
+  readonly bed: Object3D | undefined;
   update(time: number, dt: number, view: CabinView): void;
 }
 
@@ -65,6 +67,8 @@ export interface CabinView {
   rock: number;
   /** Highlight on the rocking chair (0 – about 0.4). */
   chairGlow: number;
+  /** Highlight on the bed (0 = none), when the player is beside it. */
+  bedGlow: number;
   /** Which kerosene lamps are lit. */
   lamps: Lamps;
   /** 0 afternoon – 1 dusk: lamplight carries further in the evening. */
@@ -93,14 +97,14 @@ function greyboxChair(m: Material): Group {
     chair.add(mesh);
     return mesh;
   };
-  for (const x of [-0.25, 0.25]) {
+  for (const x of [-0.3, 0.3]) {
     part(0.05, 0.05, 0.84, x, 0.03, 0); // rockers
-    part(0.045, 0.43, 0.045, x, 0.25, 0.2);
-    part(0.045, 0.43, 0.045, x, 0.25, -0.2);
-    part(0.06, 0.04, 0.5, x, 0.67, 0.02); // arms
+    part(0.045, 0.68, 0.045, x, 0.37, 0.2); // front legs rise to hold the arms
+    part(0.045, 0.35, 0.045, x, 0.21, -0.2);
+    part(0.06, 0.04, 0.5, x, 0.7, 0.02); // arms
   }
-  part(0.52, 0.05, 0.48, 0, 0.45, 0); // seat
-  part(0.56, 0.7, 0.05, 0, 0.82, -0.3).rotation.x = -0.18; // back
+  part(0.62, 0.05, 0.48, 0, 0.37, 0); // seat
+  part(0.66, 0.78, 0.05, 0, 0.8, -0.3).rotation.x = -0.18; // back
   return chair;
 }
 
@@ -264,6 +268,8 @@ export function addCabin(scene: Scene): Cabin {
     return mats;
   };
   rockerMats = ownMaterials(rocker);
+  let bed = current.getObjectByName('Bed');
+  let bedMats = ownMaterials(bed);
 
   const chimneyTop = new Vector3(CHIMNEY_TOP.x, CHIMNEY_TOP.y, CHIMNEY_TOP.z);
   // Kerosene lamps, lit by hand: the porch lantern by the door, and the lamp on the
@@ -289,8 +295,11 @@ export function addCabin(scene: Scene): Cabin {
     get rocker() {
       return rocker;
     },
+    get bed() {
+      return bed;
+    },
     update(time: number, dt: number, view: CabinView) {
-      const { doorOpen, indoors, rock, chairGlow: glow, lamps, dusk } = view;
+      const { doorOpen, indoors, rock, chairGlow: glow, bedGlow, lamps, dusk } = view;
       // Soft candle-like flicker.
       const flicker = Math.sin(time * 13.1) * 0.35 + Math.sin(time * 7.7 + 1.3) * 0.25;
       lantern.intensity = lamps.porch ? (5 + 1.5 * dusk + flicker) * (1 - 0.5 * indoors) : 0;
@@ -306,6 +315,7 @@ export function addCabin(scene: Scene): Cabin {
       if (rocker)
         rocker.quaternion.copy(rest).premultiply(rockQ.setFromAxisAngle(ROCK_AXIS, -rock));
       for (const mat of rockerMats) mat.emissive.copy(black).lerp(glowColor, glow);
+      for (const mat of bedMats) mat.emissive.copy(black).lerp(glowColor, bedGlow);
     },
   };
 
@@ -327,6 +337,11 @@ export function addCabin(scene: Scene): Cabin {
       rocker = chair;
       rest = chair.quaternion.clone();
       rockerMats = ownMaterials(chair);
+    }
+    const bedNode = model.getObjectByName('Bed');
+    if (bedNode) {
+      bed = bedNode;
+      bedMats = ownMaterials(bedNode);
     }
     cabin.source = 'glb';
   });

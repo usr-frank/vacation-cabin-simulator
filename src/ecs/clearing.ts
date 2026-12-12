@@ -4,8 +4,18 @@
 
 import type { CharacterConfig } from '../systems/character';
 import type { NpcStopId } from '../systems/companion';
+import { createGrounds, type GroundsState } from '../systems/grounds';
 import { createInterior, type InteriorState } from '../systems/interior';
-import { CABIN_COLLIDERS, heightAt, PLAYER_START, STUMP } from '../systems/layout';
+import {
+  CABIN_COLLIDERS,
+  FALLEN_LOG_COLLIDERS,
+  FIREPIT,
+  GROUND_COLLIDERS,
+  heightAt,
+  inWater,
+  PLAYER_START,
+  STUMP,
+} from '../systems/layout';
 import {
   createClearingEcs,
   mover,
@@ -14,7 +24,7 @@ import {
   type CircleCollider,
   type ClearingWorld,
 } from './components';
-import { spawnProps, type Props } from './interior';
+import { spawnProps, syncGrounds, type Props } from './interior';
 import { npcLoopAt, stopPoint } from './systems/npcLoop';
 import { STOPS } from './npcRoutes';
 import { headingTo } from './math';
@@ -39,17 +49,28 @@ export interface ClearingOptions {
   interior?: InteriorState;
   day?: number;
   firewood?: number;
+  /** The grounds from the save (the lakeside firepit). */
+  grounds?: GroundsState;
 }
 
 export function createClearing(opts: ClearingOptions = {}): Clearing {
-  const world = createClearingEcs({ heightAt, rand: seededRandom(opts.seed ?? 20240) });
+  const world = createClearingEcs({
+    heightAt,
+    blocked: inWater,
+    rand: seededRandom(opts.seed ?? 20240),
+  });
 
-  for (const box of CABIN_COLLIDERS) world.add(world.create(), 'box', { ...box });
+  for (const box of [...CABIN_COLLIDERS, ...GROUND_COLLIDERS]) {
+    world.add(world.create(), 'box', { ...box });
+  }
   for (const tree of opts.trees ?? []) world.add(world.create(), 'circle', { ...tree });
 
   world.add(world.create(), 'circle', { ...STUMP }); // chopping stump beside the pile
+  world.add(world.create(), 'circle', { ...FIREPIT }); // the stone ring by the lake
+  for (const c of FALLEN_LOG_COLLIDERS) world.add(world.create(), 'circle', { ...c });
   const day = opts.day ?? 1;
   const props = spawnProps(world, opts.interior ?? createInterior(day), day, opts.firewood ?? 0);
+  syncGrounds(world, opts.grounds ?? createGrounds());
 
   const player = world.create();
   world.add(player, 'player', true);

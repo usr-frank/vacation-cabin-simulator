@@ -38,6 +38,8 @@ export interface CharacterRig {
   readonly sources: Readonly<Record<'body' | 'hair' | 'outfit', 'glb' | 'procedural'>>;
   /** The right forearm (a held mug attaches here; the hand is ~0.25 m down it). */
   readonly hand: Object3D;
+  /** The head (a first-person camera sits at its eyes). */
+  readonly head: Object3D;
   /** How far the right hand is raised to sip, 0–1 (for showing a mug in it). */
   readonly sipAmount: number;
   /** @param speed horizontal speed in metres per second (0 = idle). */
@@ -161,6 +163,7 @@ export function buildCharacter(config: CharacterConfig): CharacterRig {
     triangles,
     sources,
     hand: sk.sockets.foreR,
+    head: sk.sockets.head,
     get sipAmount() {
       return animator.sipAmount;
     },

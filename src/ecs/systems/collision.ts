@@ -33,7 +33,7 @@ function pushOutOfCircle(p: Transform, c: CircleCollider, r: number): void {
 }
 
 /**
- * Keeps bodies out of static colliders and the clearing bounds, and keeps bodies
+ * Keeps bodies out of static colliders, the lake and the clearing bounds, and keeps bodies
  * (player, companion) from overlapping each other.
  */
 export function collisionSystem(world: ClearingWorld): void {
@@ -44,6 +44,17 @@ export function collisionSystem(world: ClearingWorld): void {
     if (!p || world.has(e, 'seated')) continue; // a seated body is on the chair, inside its box
     for (const [, box] of world.each('box')) pushOutOfBox(p, box, r);
     for (const [, c] of world.each('circle')) pushOutOfCircle(p, c, r);
+    // The lake: slide along the shore rather than wading in.
+    const { blocked } = world.res;
+    if (blocked(p.x, p.z)) {
+      p.y = p.prevY; // the step's height was eased toward the water: keep the last one
+      if (!blocked(p.x, p.prevZ)) p.z = p.prevZ;
+      else if (!blocked(p.prevX, p.z)) p.x = p.prevX;
+      else {
+        p.x = p.prevX;
+        p.z = p.prevZ;
+      }
+    }
     const dist = Math.hypot(p.x, p.z);
     const max = world.res.boundsRadius;
     if (dist > max) {

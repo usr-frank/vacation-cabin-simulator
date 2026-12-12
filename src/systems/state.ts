@@ -2,6 +2,7 @@
 // The save format (and its migrations) lives in src/storage/schema.ts.
 
 import { SCHEMA_VERSION, type SaveData } from '../storage/schema';
+import { createGrounds } from './grounds';
 import { createGuide } from './guide';
 import { createInterior } from './interior';
 
@@ -22,5 +23,6 @@ export function createInitialState(): GameState {
     companion: null,
     interior: createInterior(1),
     guide: createGuide(),
+    grounds: createGrounds(),
   };
 }

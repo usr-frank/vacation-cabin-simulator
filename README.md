@@ -21,24 +21,30 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 8A, Radio & Lamplight.**
+> **Status: Milestone 8B, Polish Fixes & The Living Grounds.**
 >
-> - An old **walnut radio with a record deck** sits on the dresser. Tap it to
->   cycle through the folk hour, a spinning record and the weather report, then
->   back to quiet. Everything you hear is played live by the browser, with no
->   recordings and a soft burst of static as you tune.
-> - **Kerosene lamps:** the table lamp inside and the lantern by the porch door.
->   Tap to light or put them out. Each one has a small, flickering flame and a
->   warm pool of light.
-> - **Dusk follows your day, not a clock.** Once supper is done the sky slowly
->   turns peach and indigo. Your companion may suggest lighting the lamps, and
->   lighting one at dusk leaves a little paper note.
-> - The bedtime recap remembers the radio and the lamplight.
-> - Saves are now version 7 and remember the lamps and the radio.
+> - **The grounds open up.** Past the meadow the land dips to a misty lake under
+>   layered blue mountains. A dirt path winds past a stone firepit to a
+>   weathered dock with a red canoe moored alongside.
+> - **A timber tool shed** stands behind the cabin. Its lean-to shelters an ATV
+>   and a lawn mower, with garden tools racked by the wall. Ferns, wildflowers,
+>   fallen logs, reeds and shore rocks line the trails.
+> - **Campfire:** tap the firepit to light it with two logs from your woodpile.
+>   You get warm, flickering light, sparks, a curl of smoke, a soft crackle and
+>   a paper note. Your companion likes to warm up by it, and the bedtime recap
+>   remembers it.
+> - **Walk out onto the dock** (the water itself stays off-limits). Tap the dock
+>   or the shed door for a short note.
+> - **The rocking chair** now drops you into a gentle first-person view that
+>   sways with the chair. A **Third person** pill next to **Stand up** switches
+>   the view. The chair no longer glows while you sit in it, and you sit on the
+>   cushion with your arms on the armrests instead of through them.
+> - **The bed** glows softly when it is in reach, like the other props.
+> - Saves are now version 8 and remember the campfire.
 >
-> **Earlier milestones:** a skillet supper, a porch sip of coffee, the rocking
-> chair and a bedtime recap (M7B); the Welcome Binder and first-day paper nudges
-> (M7A); an
+> **Earlier milestones:** the radio with a record deck, kerosene lamps and dusk
+> (M8A); a skillet supper, a porch sip of coffee, the rocking chair and a
+> bedtime recap (M7B); the Welcome Binder and first-day paper nudges (M7A); an
 > enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
 > and a bed (M6); a Blender-built A-frame cabin and clearing; the character
 > creator; a companion who strolls the clearing; an entity-component
@@ -77,11 +83,13 @@ upgrades.
   day's small checklist, and past days crossed off.
 - **Welcome Binder:** on the near end of the coffee counter. Tap it to page through
   the controls and the cozy loop. It's also in the **☰** menu.
-- **Bed:** the card lists a few warm lines about the day (the fire, coffee,
-  supper, sweeping, the rocking chair, the radio, the lamps; or "A quiet day. Those are good too.").
+- **Bed:** it glows softly when you are close enough to tap it. The card lists
+  a few warm lines about the day (the fire, coffee, supper, sweeping, the
+  rocking chair, the radio, the lamps, the campfire; or "A quiet day. Those are
+  good too.").
   "Sleep until morning" ends the day. The stove goes out, a little dust returns,
-  and the day's chores and rituals reset. The lamps are out
-  and the radio is quiet again by morning.
+  and the day's chores and rituals reset. The lamps are out, the radio is
+  quiet and the campfire is cold ash again by morning.
 - **Assets:** the cabin and interior props are Draco `.glb` files
   (`cabin.glb`, `props/interior.glb`). The props share one 512² baked
   colour and normal atlas. If they are missing, procedural stand-ins appear.
@@ -101,8 +109,38 @@ upgrades.
   swim or clip.
 - **Life:** emissive windows, a lantern point light that flickers, instanced
   chimney smoke, and wind sway on pines and grass done in TSL (no custom GLSL).
-- **Ground:** a painted grass map with a worn dirt path to the porch and the
-  woodpile, plus a fine tiling grain so it stays crisp up close.
+- **Ground:** a gently shaped heightfield with a painted grass map. Worn dirt
+  paths run to the porch, the woodpile, the shed and the lake, with sandy, muddy
+  shores. A fine tiling grain keeps it crisp up close.
+- **Rocking chair:** sitting down switches to a first-person view from the
+  chair. It sways with the rocking and you can drag to look around (within a
+  comfortable arc). The **Third person** pill shows you in the chair instead;
+  **First person** switches back.
+
+## The grounds
+
+- **Mountains:** three faceted, low-poly ridges ring the horizon, each hazier
+  and bluer with distance. They warm to peach and indigo at dusk.
+- **Lake:** one still sheet of water over a dipped lakebed. It shades from
+  clear green-teal at the edge to deep blue, mirrors the sky at grazing
+  angles and shimmers with slow ripples. Soft mist drifts low over it. It is
+  all TSL on a standard material, with no custom shaders. You can't wade in;
+  the shore gently stops you.
+- **Dock and canoe:** a weathered plank dock on posts that you can walk to the
+  end of. A red canvas canoe bobs on its rope beside it, and there is a little
+  pile of flat stones on the shore, saved for skipping one day.
+- **Firepit:** a ring of field stones with log benches looking out over the
+  water. Lighting it uses two logs. The campfire burns until morning, with a
+  flickering point light, flames, rising sparks, smoke and a procedural crackle
+  that fades with distance and indoors.
+- **Tool shed:** board-and-batten walls, a shingled roof and a red door, with a
+  lean-to over a parked ATV and a push mower and a rack of garden tools. No
+  screens, just tools.
+- **Decor:** ferns, wildflowers (daisies, lupines, buttercups), fallen mossy
+  logs, reeds, cattails and rocks, each drawn as one instanced mesh.
+- **Assets:** `props/grounds.glb` (about 9k triangles, one 512² baked atlas).
+  The terrain, lake and mountains are procedural. If the model is missing,
+  code-built stand-ins take its place.
 
 ## Your companion
 
@@ -110,8 +148,9 @@ upgrades.
   opposite body type, plus a different name, haircut, skin tone, outfit and hair
   colour. If you later edit your character into a clash (for example, the same
   body type), a new companion takes their place. They are saved with your game.
-- **Routine:** a stroll that loops porch view → woodpile → meadow → edge of the
-  pines. At each stop they pause, face the view, breathe and glance around. Their
+- **Routine:** a stroll that loops porch view → stove → cabin → woodpile →
+  meadow → firepit → dock → edge of the pines. When the campfire is lit they
+  have a warm word for it. At each stop they pause, face the view, breathe and glance around. Their
   route threads up the porch steps and around the cabin, and they step around
   trees and around you.
 - **Saying hello:** walk within a couple of metres, or tap them from up to about
@@ -188,6 +227,9 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 | Camera   | Drag on the right half (orbit)                     | Click and drag      |
 | Interact | Tap a glowing object up close                      | Click it up close   |
 | Sit      | Tap the porch rocking chair; move or **Stand up**  | Same                |
+| View     | **Third person** / **First person** pill (seated)  | Same                |
+| Campfire | Tap the firepit by the lake (uses 2 logs)          | Same                |
+| Dock     | Walk down the lake path and out along the planks   | Same                |
 | Radio    | Tap the radio to change station                    | Same                |
 | Lamps    | Tap a lamp or the porch lantern                    | Same                |
 | Go in    | Walk through the porch door                        | Same                |
@@ -204,23 +246,25 @@ serialize cleanly:
   - Entities are numbers, and components are plain data: `Transform`, `Mover`,
     `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`, `Seated`,
     `Sipping`, and the household's `Prop`, `Hearth`, `Brewer`, `Skillet` and
-    `Dust`. Today's chores and rituals, the lamps and the radio station are mirrored
-    into resources.
+    `Dust`. Today's chores and rituals, the lamps, the radio station and the
+    campfire are mirrored into resources. A `blocked` resource keeps bodies out
+    of the lake (the dock stays walkable).
   - Systems run at a fixed 60 Hz step, in order: clock → hearth → player control
     → companion → movement → collision → interaction.
   - Randomness is seeded, so a run can be reproduced in tests.
-  - The player, the companion, the woodpile, the stove and the other props, and
-    every cabin, tree and stump collider are entities.
-- **Household state** (`src/systems/interior.ts`, `chores.ts`) is pure: reducers
-  take the save and return the next one (stove, dust, today's chores, calendar,
-  lamps, radio). Dusk is derived from the day itself (after supper), never from
+  - The player, the companion, the woodpile, the stove and the other props, the
+    firepit, dock and shed, and every cabin, tree, stump, shed, bench and fallen
+    log collider are entities.
+- **Household state** (`src/systems/interior.ts`, `chores.ts`, `grounds.ts`)
+  is pure: reducers take the save and return the next one (stove, dust, today's
+  chores, calendar, lamps, radio, campfire). Dusk is derived from the day itself (after supper), never from
   the wall clock.
   After each change the game mirrors it into ECS components, and views only read
   those.
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 7.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 8.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
@@ -229,6 +273,7 @@ serialize cleanly:
   - v5 (adds the first-day guide: nudges done or dismissed)
   - v6 (adds today's rituals: a skillet supper, a sip of coffee, the rocking chair)
   - v7 (adds the kerosene lamps and the radio station, plus two rituals)
+  - v8 (adds the grounds: whether the campfire is burning, and if it was lit today)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -241,7 +286,7 @@ serialize cleanly:
 
 - [Three.js](https://threejs.org/) `WebGPURenderer` (falls back to WebGL 2 on its own)
 - TypeScript (strict) + [Vite](https://vite.dev/) + [Vitest](https://vitest.dev/)
-- Web Audio API for procedural ambience (wind, fire crackle, skillet sizzle, chair creak) and a procedural radio (folk, record, weather)
+- Web Audio API for procedural ambience (wind, stove and campfire crackle, skillet sizzle, chair creak) and a procedural radio (folk, record, weather)
 - IndexedDB for saves
 
 ## Getting started
@@ -278,10 +323,12 @@ Safari on a phone on the same Wi-Fi.
     │   │                # (draws the ECS), creator stage, GLTF/Draco loader
     │   ├── character/   # socket rig, .glb part sets + cache, animation,
     │   │                # procedural fallback parts and fabric patterns
-    │   └── environment/ # sky + sun, ground, forest, cabin, smoke
+    │   └── environment/ # sky + sun, mountains, ground, lake, forest, cabin,
+    │                    # grounds (shed, dock, firepit, decor), smoke
     ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
     ├── systems/         # pure rules + data: character options, companion,
-    │                    # chores, interior (stove, dust, calendar), dialogue,
+    │                    # chores, interior (stove, dust, calendar), grounds
+    │                    # (campfire), dialogue,
     │                    # world layout, game state
     ├── audio/           # Web Audio unlock + procedural ambience
     ├── storage/         # versioned save schema + migrations, IndexedDB, JSON
@@ -324,9 +371,9 @@ This takes under a minute. The script:
    at the floor centre
 2. bakes one shared 1024² atlas (colour with ambient occlusion multiplied in)
    plus a normal map
-3. exports `public/assets/cabin.glb` with Draco compression, with the door and
-   the porch rocking chair as their own nodes (`Door`, `RockingChair`) so the game
-   can swing and rock them
+3. exports `public/assets/cabin.glb` with Draco compression, with the door, the
+   porch rocking chair and the bed as their own nodes (`Door`, `RockingChair`,
+   `Bed`) so the game can swing, rock and highlight them
 
 Options: `-- --size 512` for a smaller atlas, `-- --blend cabin.blend` to also
 save an editable `.blend`. Blender's own app ships the Draco library. The pip
@@ -347,6 +394,19 @@ and wall calendar, with one shared 512² baked atlas and named markers
 light and steam to. The radio's `DialGlow` and `RadioRecord` are their own
 nodes, so the dial can glow and the record can spin about its spindle. It reuses the cabin script's materials and baking helpers, so run it
 from the repo root. The same Draco notes as above apply.
+
+### Rebuild the grounds
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_grounds.py
+```
+
+This writes `public/assets/props/grounds.glb`. It has one node per placed model
+(`Shed` with its `ShedDoor`, `ATV`, `Mower`, `ToolRack`, `Dock`, `Canoe`,
+`Firepit`, `FlatStones`) and small templates the game scatters as instances
+(`LogBench`, `Fern`, `Wildflowers`, `FallenLog`, `Reeds`, `ShoreRock`). All of
+them share one 512² baked atlas. Like the interior props, it reuses the cabin
+script's helpers and has the same Draco notes.
 
 ### Rebuild the character parts
 

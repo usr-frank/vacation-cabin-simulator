@@ -3,6 +3,7 @@ import {
   BoxGeometry,
   Color,
   CylinderGeometry,
+  Fog,
   Group,
   InstancedMesh,
   Matrix4,
@@ -14,13 +15,16 @@ import {
   type Object3D,
 } from 'three/webgpu';
 import type { CircleCollider } from '../ecs/components';
-import { CABIN_BOUNDS, STUMP, WOODPILE } from '../systems/layout';
+import { CABIN_BOUNDS, LEAN_TO, SHED, STUMP, WOODPILE } from '../systems/layout';
 import type { Lamps } from '../systems/interior';
 import type { PropId } from '../systems/props';
 import { disposeObject, ResourceBag } from './disposal';
 import { addCabin, type Cabin } from './environment/cabin';
 import { addForest } from './environment/forest';
 import { addGround } from './environment/ground';
+import { addGrounds, type Grounds } from './environment/grounds';
+import { addLake } from './environment/lake';
+import { addMountains } from './environment/mountains';
 import { addInterior, type Interior, type InteriorView } from './environment/interior';
 import { addSky } from './environment/sky';
 import { addSmoke } from './environment/smoke';
@@ -39,6 +43,8 @@ export interface WorldView extends InteriorView {
   lamps: Lamps;
   /** Evening has settled in (supper is cooked): the sky eases toward dusk. */
   dusk: boolean;
+  /** The lakeside firepit is burning. */
+  firepitLit: boolean;
 }
 
 /**
@@ -49,6 +55,7 @@ export interface World {
   scene: Scene;
   cabin: Cabin;
   interior: Interior;
+  grounds: Grounds;
   /** Tap targets for the props, by id (the bed is picked by a box instead). */
   props: Partial<Record<PropId, Object3D>>;
   /** Tree trunks placed by the forest, for the ECS colliders. */
@@ -145,8 +152,11 @@ export function createWorld(): World {
   const scene = new Scene();
 
   const sky = addSky(scene);
+  const mountains = addMountains(scene, bag);
   addGround(scene, bag);
+  const lake = addLake(scene, bag);
   const trees = addForest(scene, bag);
+  const grounds = addGrounds(scene, bag);
   const cabin = addCabin(scene);
   const interior = addInterior(scene, bag);
   const updateSmoke = addSmoke(scene, bag);
@@ -158,33 +168,50 @@ export function createWorld(): World {
   const props: Partial<Record<PropId, Object3D>> = { woodpile };
   let duskLevel = 0;
   const syncProps = (): void => {
-    Object.assign(props, interior.objects);
+    Object.assign(props, interior.objects, grounds.objects);
     if (cabin.rocker) props.rocker = cabin.rocker;
+    if (cabin.bed) props.bed = cabin.bed;
   };
   syncProps();
   void interior.ready.then(syncProps);
   void cabin.ready.then(syncProps);
+  void grounds.ready.then(syncProps);
 
   return {
     scene,
     cabin,
     interior,
+    grounds,
     props,
     trees,
     cameraBlockers: [
       new Box3(new Vector3(c.min.x, c.min.y, c.min.z), new Vector3(c.max.x, c.max.y, c.max.z)),
+      // The tool shed and its lean-to.
+      new Box3(
+        new Vector3(SHED.x - SHED.halfW - 0.1, 0, SHED.z - SHED.halfD - 0.1),
+        new Vector3(LEAN_TO.maxX + 0.1, 2.7, SHED.z + SHED.halfD + 0.1),
+      ),
     ],
     update(focus, time, dt, view) {
       sky.follow(focus);
       // Dusk eases in over several seconds once evening settles (and out by morning).
       duskLevel += ((view.dusk ? 1 : 0) - duskLevel) * (1 - Math.exp(-0.35 * dt));
       sky.setDusk(duskLevel);
+      mountains.setDusk(duskLevel);
+      lake.setDusk(duskLevel);
+      lake.update(time, scene.fog instanceof Fog ? scene.fog.color : undefined);
+      grounds.update(time, dt, {
+        highlight: view.highlight,
+        firepitLit: view.firepitLit,
+        dusk: duskLevel,
+      });
       const chairGlow = view.highlight === 'rocker' ? 0.14 + 0.08 * Math.sin(time * 3) : 0;
       cabin.update(time, dt, {
         doorOpen: view.doorOpen,
         indoors: view.indoors,
         rock: view.rock,
         chairGlow,
+        bedGlow: view.highlight === 'bed' ? 0.1 + 0.06 * Math.sin(time * 3) : 0,
         lamps: view.lamps,
         dusk: duskLevel,
       });
@@ -196,6 +223,7 @@ export function createWorld(): World {
     },
     dispose() {
       interior.dispose();
+      grounds.dispose();
       disposeObject(scene);
       bag.dispose();
     },

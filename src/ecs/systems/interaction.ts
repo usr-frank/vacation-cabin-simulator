@@ -1,4 +1,5 @@
 import type { ChoreId } from '../../systems/chores';
+import type { NoteId } from '../../systems/grounds';
 import { insideCabin } from '../../systems/layout';
 import { playerOf, type ClearingWorld, type InteractAction } from '../components';
 import type { Entity } from '../world';
@@ -32,11 +33,17 @@ function invites(world: ClearingWorld, e: Entity): boolean {
   return lit && !world.res.today.ate;
 }
 
-/** Tracks the nearest interactable within reach of the player (for highlighting). */
+/**
+ * Tracks the nearest interactable within reach of the player (for highlighting). The
+ * chair the player is sitting in never takes the highlight: they're already in it.
+ */
 export function interactionSystem(world: ClearingWorld): void {
   let best: Entity | null = null;
   let bestDist = Infinity;
+  const player = playerOf(world);
+  const seat = player === undefined ? undefined : world.get(player, 'seated')?.seat;
   for (const e of world.query('interactable', 'transform')) {
+    if (e === seat) continue;
     if (!besidePlayer(world, e)) continue; // nothing through the cabin walls
     if (!invites(world, e)) continue;
     const reach = world.get(e, 'interactable')?.reach ?? 0;
@@ -57,6 +64,7 @@ export type InteractOutcome =
   | { type: 'rest' }
   | { type: 'binder' }
   | { type: 'sit'; seat: Entity }
+  | { type: 'note'; note: NoteId }
   | { type: 'none' };
 
 /** The player tapped `target`. Pure rules; the app applies chores to the save state. */
@@ -79,5 +87,7 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'binder' };
     case 'sit':
       return { type: 'sit', seat: target };
+    case 'note':
+      return { type: 'note', note: it.action.note };
   }
 }

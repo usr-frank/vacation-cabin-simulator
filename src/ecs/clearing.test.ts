@@ -5,14 +5,21 @@ import { createInterior } from '../systems/interior';
 import {
   CABIN,
   CABIN_COLLIDERS,
+  DOCK,
   DOOR,
+  FIREPIT,
   FLOOR,
   insideCabin,
+  inWater,
   INTERIOR,
+  onDock,
+  PATH_LAKE,
   PLAYER_START,
   PROPS,
   ROCKER_SEAT,
   ROCKER_STAND,
+  SHED,
+  shoreDistance,
   WOODPILE,
 } from '../systems/layout';
 import { createInitialState } from '../systems/state';
@@ -41,6 +48,7 @@ import {
   SIZZLE,
   sizzleLeft,
   startBrew,
+  syncGrounds,
   startCooking,
   startSip,
   syncHousehold,
@@ -188,27 +196,32 @@ describe('companion NPC loop', () => {
   /** Player parked well away from every route so they never interrupt. */
   const parked = (s: Sim) => teleport(s.c.world, s.c.player, 12, 10);
 
-  it('strolls porch → stove → room → woodpile → clearing → pines → porch, pausing at each', () => {
+  it('strolls porch → stove → room → woodpile → clearing → firepit → dock → pines → porch', () => {
     const s = sim();
     parked(s);
     const npc = spawnCompanion(s.c.world, friend, 'porch_view');
     const boxes = [...s.c.world.each('box')].map(([, b]) => b);
     let insideAny = false;
-    s.run(320, () => {
+    let wet = false;
+    s.run(480, () => {
       const t = s.pos(npc);
       if (boxes.some((b) => insideBox(t, b, 0.05))) insideAny = true;
+      if (inWater(t.x, t.z)) wet = true;
     });
     const arrivals = s.events.filter((e) => e.type === 'npc-arrived').map((e) => e.stop);
-    expect(arrivals.slice(0, 7)).toEqual([
+    expect(arrivals.slice(0, 9)).toEqual([
       'stove_warmup',
       'admire_interior',
       'woodpile_check',
       'clearing_stroll',
+      'firepit_warmth',
+      'dock_view',
       'pine_edge',
       'porch_view',
       'stove_warmup',
     ]);
     expect(insideAny).toBe(false);
+    expect(wet).toBe(false);
   });
 
   it('arrives close to each stop and faces its view', () => {
@@ -246,16 +259,18 @@ describe('companion NPC loop', () => {
   });
 
   it('steps around a tree in the way', () => {
-    // A trunk right on the clearing_stroll → pine_edge leg.
-    const s = sim({ trees: [{ x: -11, z: -4, r: 0.35 }] });
+    // A trunk right on the clearing_stroll → firepit_warmth leg.
+    const s = sim({ trees: [{ x: -1.8, z: 4.9, r: 0.35 }] });
     parked(s);
     const npc = spawnCompanion(s.c.world, friend, 'clearing_stroll');
     let closest = Infinity;
     s.run(40, () => {
       const t = s.pos(npc);
-      closest = Math.min(closest, Math.hypot(t.x + 11, t.z + 4));
+      closest = Math.min(closest, Math.hypot(t.x + 1.8, t.z - 4.9));
     });
-    expect(s.events.some((e) => e.type === 'npc-arrived' && e.stop === 'pine_edge')).toBe(true);
+    expect(s.events.some((e) => e.type === 'npc-arrived' && e.stop === 'firepit_warmth')).toBe(
+      true,
+    );
     expect(closest).toBeGreaterThanOrEqual(0.35 + 0.3 - 1e-6);
   });
 
@@ -339,9 +354,9 @@ describe('companion greetings', () => {
 describe('cabin interior', () => {
   const inside = (s: Sim, x: number, z: number) => teleport(s.c.world, s.c.player, x, z);
 
-  it('spawns every prop indoors except the woodpile and the porch rocker and lantern', () => {
+  it('spawns every prop indoors except the woodpile, porch props and the grounds', () => {
     const s = sim();
-    const outdoors = ['woodpile', 'rocker', 'lantern'];
+    const outdoors = ['woodpile', 'rocker', 'lantern', 'firepit', 'dock', 'shed'];
     for (const [id, e] of Object.entries(s.c.props)) {
       const t = s.pos(e);
       expect(insideCabin(t.x, t.z), id).toBe(!outdoors.includes(id));
@@ -594,5 +609,97 @@ describe('kerosene lamps, the radio and dusk', () => {
     const lit = performChore(dusk, 'lamp-table').state;
     syncHousehold(s.c.world, lit.interior, lit.day);
     expect(lampsWanted(s.c.world)).toBe(false);
+  });
+});
+
+describe('the grounds: lake, dock, firepit and tool shed', () => {
+  it('keeps everyone out of the lake, sliding along the shore', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, -12, 18);
+    s.c.world.res.intent.z = 1; // straight for the water
+    let wet = false;
+    s.run(8, () => {
+      const t = s.pos(s.c.player);
+      if (inWater(t.x, t.z)) wet = true;
+    });
+    expect(wet).toBe(false);
+    expect(shoreDistance(s.pos(s.c.player).x, s.pos(s.c.player).z)).toBeLessThan(1.2);
+  });
+
+  it('lets the player walk the dock out over the water, at deck height', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, DOCK.x, DOCK.z0 + 0.3);
+    s.c.world.res.intent.z = 1;
+    s.run(4);
+    const t = s.pos(s.c.player);
+    expect(t.z).toBeGreaterThan(DOCK.z1 - 1);
+    expect(t.z).toBeLessThanOrEqual(DOCK.z1);
+    expect(shoreDistance(t.x, t.z)).toBeLessThan(-2); // really over the water
+    expect(t.y).toBeCloseTo(DOCK.y, 5);
+    expect(onDock(t.x, t.z)).toBe(true);
+  });
+
+  it('walls off the shed, its lean-to and the benches, but not the path to the dock', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, SHED.x, SHED.z + 4);
+    s.c.world.res.intent.z = -1; // into the shed's door
+    s.run(4);
+    expect(s.pos(s.c.player).z).toBeGreaterThan(SHED.z + SHED.halfD);
+    for (const [x, z] of PATH_LAKE) expect(inWater(x, z)).toBe(false);
+  });
+
+  it('lights the firepit with two logs, mirrors it and starts the companion talking', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, FIREPIT.x, FIREPIT.z - 1.6);
+    expect(interact(s.c.world, s.c.props.firepit)).toEqual({
+      type: 'chore',
+      chore: 'light-firepit',
+    });
+    const start = createInitialState();
+    const cold = performChore(start, 'light-firepit');
+    expect(cold.state).toBe(start); // no firewood yet: nothing changes
+    expect(cold.effect).toBeUndefined();
+    const stocked = { ...createInitialState(), cabin: { condition: 35, firewood: 3 } };
+    const lit = performChore(stocked, 'light-firepit');
+    expect(lit.effect).toBe('campfire');
+    expect(lit.state.cabin.firewood).toBe(1);
+    syncGrounds(s.c.world, lit.state.grounds);
+    expect(s.c.world.res.firepitLit).toBe(true);
+
+    const npc = spawnCompanion(s.c.world, friend, 'firepit_warmth');
+    const lines = new Set<string>();
+    for (let i = 0; i < 4; i++) {
+      s.c.world.drain();
+      greet(s.c.world, npc, 'tap');
+      for (const e of s.c.world.drain()) if (e.type === 'greet') lines.add(e.line);
+    }
+    expect([...lines].some((l) => /fire|log|sparks/i.test(l))).toBe(true);
+  });
+
+  it('offers friendly notes at the dock and the shed, and highlights them in reach', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, DOCK.x, DOCK.z0 + 0.6);
+    expect(interact(s.c.world, s.c.props.dock)).toEqual({ type: 'note', note: 'dock' });
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.dock);
+    teleport(s.c.world, s.c.player, SHED.x, SHED.z + SHED.halfD + 1.2);
+    expect(interact(s.c.world, s.c.props.shed)).toEqual({ type: 'note', note: 'shed' });
+  });
+
+  it('never highlights the rocking chair the player is sitting in', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, ROCKER_STAND.x, ROCKER_STAND.z);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.rocker);
+    sitDown(s.c.world, s.c.player, s.c.props.rocker);
+    s.run(0.5);
+    expect(s.c.world.res.focus).not.toBe(s.c.props.rocker);
+  });
+
+  it('highlights the bed when standing beside it', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, PROPS.bed.x + 0.4, PROPS.bed.z + 1.1);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.bed);
   });
 });

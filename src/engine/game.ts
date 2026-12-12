@@ -31,7 +31,9 @@ import type { PropId } from '../systems/props';
 import {
   ceilingAt,
   DOOR,
+  FIREPIT,
   FLOOR,
+  heightAt,
   insideCabin,
   INTERIOR,
   INTERIOR_LAMP,
@@ -90,6 +92,20 @@ const SEAT_DISTANCE = 4.6;
 const SEAT_HEIGHT = 0.85;
 /** Seconds the camera takes to settle after sitting down (then dragging looks around). */
 const SEAT_EASE = 2.6;
+/**
+ * First person in the rocker (the default): out over the meadow and the lake to the
+ * mountains, eyes swaying with the chair. Dragging looks around within a comfy range.
+ */
+const SEAT_FP_YAW = ROCKER_SEAT.heading + Math.PI;
+const SEAT_FP_PITCH = 0.02;
+const FP_MIN_PITCH = -0.45;
+const FP_MAX_PITCH = 0.7;
+const FP_MAX_TURN = 1.9;
+/** Eyes a touch in front of the head's pivot, so the face never fills the view. */
+const EYE_FORWARD = 0.12;
+const EYE_UP = 0.1;
+/** Seated, which way the camera looks: from the player's eyes or from behind. */
+export type SeatView = 'first' | 'third';
 
 interface CharacterView {
   mount: CharacterMount;
@@ -109,7 +125,8 @@ export interface ScreenPoint {
  * interpolated Transform and follows the player with an orbit camera.
  */
 export class GameView implements View {
-  readonly camera = new PerspectiveCamera(58, 1, 0.1, 220);
+  // Far enough for the mountain ridges round the horizon (they are drawn without fog).
+  readonly camera = new PerspectiveCamera(58, 1, 0.1, 420);
   private readonly views = new Map<Entity, CharacterView>();
   private camYaw = 0;
   /** The room camera is right at the player's head (their figure hidden). */
@@ -128,6 +145,8 @@ export class GameView implements View {
   private camHeight = CAM_HEIGHT;
   private seated = false;
   private seatEase = 0;
+  private seatView: SeatView = 'first';
+  private readonly eye = new Vector3();
   /** A mug for the player's hand while they sip (made once, shown when sipping). */
   private readonly mug = makeMug();
   /** Called when the player steps in or out of the cabin (the UI plays a soft fade). */
@@ -180,7 +199,7 @@ export class GameView implements View {
       if (!t) continue;
       const prop = this.ecs.get(e, 'prop')?.id;
       if (prop) {
-        const y = prop === 'calendar' || prop === 'woodpile' ? 0 : FLOOR;
+        const y = prop === 'calendar' ? 0 : heightAt(t.x, t.z);
         const anchor = new Vector3(t.x, y + PROP_HEIGHT[prop], t.z);
         const object = this.world.props[prop];
         if (object) {
@@ -223,7 +242,11 @@ export class GameView implements View {
     // Orbit camera from drag.
     this.camYaw -= input.look.x * LOOK_SENSITIVITY;
     this.camPitch += input.look.y * LOOK_SENSITIVITY;
-    this.camPitch = Math.min(CAM_MAX_PITCH, Math.max(CAM_MIN_PITCH, this.camPitch));
+    const fpLook = this.seated && this.seatView === 'first';
+    this.camPitch = Math.min(
+      fpLook ? FP_MAX_PITCH : CAM_MAX_PITCH,
+      Math.max(fpLook ? FP_MIN_PITCH : CAM_MIN_PITCH, this.camPitch),
+    );
 
     // Move intent relative to the camera, in world space.
     const fx = -Math.sin(this.camYaw);
@@ -265,7 +288,25 @@ export class GameView implements View {
       radio: this.ecs.res.radio,
       lamps: this.ecs.res.lamps,
       dusk: isDusk(this.ecs.res.today),
+      firepitLit: this.ecs.res.firepitLit,
     });
+  }
+
+  /** Sitting in the rocker: from the player's eyes ('first', the default) or from behind. */
+  get seatViewMode(): SeatView {
+    return this.seatView;
+  }
+
+  /** Switches the seated view between first and third person (eases over). */
+  toggleSeatView(): SeatView {
+    this.seatView = this.seatView === 'first' ? 'third' : 'first';
+    this.seatEase = SEAT_EASE;
+    return this.seatView;
+  }
+
+  /** True while the player sits in the rocker looking out through their own eyes. */
+  private get firstPerson(): boolean {
+    return this.seated && this.seatView === 'first' && !this.indoors;
   }
 
   /** Puts the mug in the player's hand while it is raised, and takes it away after. */
@@ -282,12 +323,21 @@ export class GameView implements View {
     if (seated !== this.seated) {
       this.seated = seated;
       this.seatEase = seated ? SEAT_EASE : 0;
+      if (seated) this.seatView = 'first';
+      else if (this.camPitch < CAM_MIN_PITCH) this.camPitch = CAM_START_PITCH;
     }
     const k = 1 - Math.exp(-2.2 * dt);
+    const fp = this.seatView === 'first';
     if (this.seatEase > 0) {
       this.seatEase = looking ? 0 : this.seatEase - dt; // a drag takes over the camera
-      this.camYaw += angleDiff(this.camYaw, SEAT_YAW) * k;
-      this.camPitch += (SEAT_PITCH - this.camPitch) * k;
+      this.camYaw += angleDiff(this.camYaw, fp ? SEAT_FP_YAW : SEAT_YAW) * k;
+      this.camPitch += ((fp ? SEAT_FP_PITCH : SEAT_PITCH) - this.camPitch) * k;
+    }
+    if (seated && fp) {
+      // Look around from the chair, but not over your own shoulder.
+      const turn = angleDiff(SEAT_FP_YAW, this.camYaw);
+      if (Math.abs(turn) > FP_MAX_TURN) this.camYaw = SEAT_FP_YAW + Math.sign(turn) * FP_MAX_TURN;
+      this.camPitch = Math.min(FP_MAX_PITCH, Math.max(FP_MIN_PITCH, this.camPitch));
     }
     this.camDistance += ((seated ? SEAT_DISTANCE : CAM_DISTANCE) - this.camDistance) * k;
     this.camHeight += ((seated ? SEAT_HEIGHT : CAM_HEIGHT) - this.camHeight) * k;
@@ -326,6 +376,11 @@ export class GameView implements View {
       rock: chairTilt(this.ecs),
       radio: this.ecs.res.radio,
       // Clear in the room, faint from the porch through the open door, gone further out.
+      campfire: p
+        ? this.world.grounds.heat *
+          Math.min(1, Math.max(0, (14 - Math.hypot(p.x - FIREPIT.x, p.z - FIREPIT.z)) / 11)) *
+          (1 - 0.8 * this.indoorBlend)
+        : 0,
       radioLevel: p
         ? Math.min(1, Math.max(0, (9 - Math.hypot(p.x - PROPS.radio.x, p.z - PROPS.radio.z)) / 6)) *
           (0.25 + 0.75 * this.indoorBlend)
@@ -414,6 +469,20 @@ export class GameView implements View {
     );
 
     let close = false;
+    const rig = this.characterRig;
+    if (this.firstPerson && rig) {
+      // From the player's own eyes: the head sways with the chair; look along -dir.
+      rig.head.getWorldPosition(this.eye);
+      const heading = ROCKER_SEAT.heading;
+      this.eye.x += Math.sin(heading) * EYE_FORWARD;
+      this.eye.z += Math.cos(heading) * EYE_FORWARD;
+      this.eye.y += EYE_UP;
+      this.camera.position.copy(this.eye);
+      this.camera.lookAt(this.eye.x - dir.x, this.eye.y - dir.y, this.eye.z - dir.z);
+      rig.root.visible = false;
+      this.closeUp = false;
+      return;
+    }
     if (this.indoors) {
       // Inside: a closer camera that slides in along its own line of sight to stay in the
       // room and under the sloped ceiling, so it never clips a wall on a small screen.
@@ -434,7 +503,6 @@ export class GameView implements View {
       if (this.camera.position.y < 0.3) this.camera.position.y = 0.3;
     }
     this.closeUp = close;
-    const rig = this.characterRig;
     if (rig) rig.root.visible = !close;
     this.camera.lookAt(this.focus);
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
+import { createGrounds } from '../systems/grounds';
 import { createGuide } from '../systems/guide';
 import { createInterior, freshDay } from '../systems/interior';
 import { createInitialState } from '../systems/state';
@@ -13,6 +14,7 @@ import {
   migrateV4toV5,
   migrateV5toV6,
   migrateV6toV7,
+  migrateV7toV8,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
@@ -20,6 +22,7 @@ import {
   type SaveV4,
   type SaveV5,
   type SaveV6,
+  type SaveV7,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -88,6 +91,16 @@ const v6: SaveV6 = (() => {
   return out;
 })();
 
+/** A Milestone 8A save: the radio on the folk hour and the porch lantern lit at dusk. */
+const v7: SaveV7 = (() => {
+  const out = migrateV6toV7(structuredClone(v6));
+  out.interior.today.litLampsAtDusk = true;
+  out.interior.today.playedRadio = true;
+  out.interior.lamps.porch = true;
+  out.interior.radio = 'folk';
+  return out;
+})();
+
 /** An older interior as the current version stores it (new rituals not yet done, lamps out). */
 const asCurrent = (i: SaveV4['interior'] | SaveV6['interior']) => ({
   ...i,
@@ -112,6 +125,7 @@ describe('detectVersion', () => {
     expect(detectVersion({ ...v3 })).toBe(3);
     expect(detectVersion({ schemaVersion: 4 })).toBe(4);
     expect(detectVersion({ ...v6 })).toBe(6);
+    expect(detectVersion({ ...v7 })).toBe(7);
   });
 
   it('treats unversioned saves as v1 and rejects unknown markers', () => {
@@ -264,7 +278,35 @@ describe('migration steps', () => {
     expect(migrateV6toV7(odd).interior.today.playedRadio).toBe(false);
   });
 
+  it('v7 → v8 keeps the lamps, the radio and today, and adds a cold firepit', () => {
+    const out = migrateV7toV8(deepFreeze(structuredClone(v7)));
+    expect(out.schemaVersion).toBe(8);
+    expect(out.character).toEqual(hazel);
+    expect(out.companion).toEqual(v7.companion);
+    expect(out.cabin).toEqual(v7.cabin);
+    expect(out.guide).toEqual(v7.guide);
+    expect(out.interior).toEqual(v7.interior);
+    expect(out.grounds).toEqual({ firepit: { lit: false }, campfireToday: false });
+  });
+
+  it('v7 → v8 copies the interior and guide rather than sharing them', () => {
+    const input = structuredClone(v7);
+    const out = migrateV7toV8(input);
+    out.interior.lamps.porch = false;
+    out.interior.today.playedRadio = false;
+    out.guide.seenSteps.pop();
+    expect(input.interior.lamps.porch).toBe(true);
+    expect(input.interior.today.playedRadio).toBe(true);
+    expect(input.guide.seenSteps).toHaveLength(4);
+  });
+
+  it('v7 → v8 ignores a grounds field v7 never had, even if it sneaks in', () => {
+    const odd = { ...structuredClone(v7), grounds: { firepit: { lit: true } } } as SaveV7;
+    expect(migrateV7toV8(odd).grounds).toEqual(createGrounds());
+  });
+
   it('never mutates its input (frozen inputs would throw)', () => {
+    expect(() => migrateSave(deepFreeze(structuredClone(v7)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v6)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v5)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v1)))).not.toThrow();
@@ -288,6 +330,7 @@ describe('migrateSave', () => {
       interior: createInterior(12),
       // Firewood was stacked and twelve days slept indoors: only the hearth nudge is left.
       guide: { dismissed: false, seenSteps: ['firewood', 'inside'] },
+      grounds: createGrounds(),
     });
   });
 
@@ -339,10 +382,18 @@ describe('migrateSave', () => {
     expect(out?.interior.today.ate).toBe(true);
   });
 
-  it('every version from v1 to v6 converges on the same rituals, lamps and radio shape', () => {
-    for (const save of [v1, v2, v3, v4, v5, v6]) {
+  it('v7 → current: keeps the lamps and the radio, with a cold firepit', () => {
+    const out = migrateSave(structuredClone(v7));
+    expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(out?.interior).toEqual(v7.interior);
+    expect(out?.grounds).toEqual(createGrounds());
+  });
+
+  it('every version from v1 to v7 converges on the same rituals, lamps, radio and grounds', () => {
+    for (const save of [v1, v2, v3, v4, v5, v6, v7]) {
       const out = migrateSave(structuredClone(save));
       expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(out?.grounds).toEqual(createGrounds());
       expect(Object.keys(out?.interior.today ?? {}).sort()).toEqual(Object.keys(freshDay()).sort());
       expect(Object.keys(out?.interior ?? {}).sort()).toEqual(
         Object.keys(createInterior(1)).sort(),
@@ -368,8 +419,18 @@ describe('migrateSave', () => {
         lamps: { table: true, porch: false },
         radio: 'weather' as const,
       },
+      grounds: { firepit: { lit: true }, campfireToday: true },
     };
     expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
+  });
+
+  it('repairs broken grounds instead of rejecting the save', () => {
+    const saved = migrateSave(structuredClone(v7));
+    if (!saved) throw new Error('expected a save');
+    for (const grounds of [undefined, null, 'lake', { firepit: 'yes' }, { firepit: { lit: 1 } }]) {
+      const out = migrateSave({ ...saved, grounds });
+      expect(out?.grounds).toEqual(createGrounds());
+    }
   });
 
   it('keeps a dismissed guide and its seen steps', () => {

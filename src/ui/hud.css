@@ -662,6 +662,19 @@ body {
   cursor: pointer;
 }
 
+.ritual-pill-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* The seated view toggle: a smaller tag beside "Stand up", still a 44 px target. */
+.ritual-pill-compact {
+  padding: 0.45rem 0.8rem;
+  font-size: 0.92rem;
+  background: #efe3c6;
+}
+
 .ritual-pill:active {
   transform: rotate(-1deg) scale(0.96);
 }

@@ -1,5 +1,5 @@
-// Identifiers for the cabin's interactive props. Pure data shared by the ECS,
-// the views and the UI.
+// Identifiers for the interactive props in and around the cabin (and out on the
+// grounds). Pure data shared by the ECS, the views and the UI.
 
 export const PROP_IDS = [
   'woodpile',
@@ -14,5 +14,8 @@ export const PROP_IDS = [
   'lamp',
   'lantern',
   'radio',
+  'firepit',
+  'dock',
+  'shed',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];

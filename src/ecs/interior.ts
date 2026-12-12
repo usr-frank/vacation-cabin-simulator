@@ -1,14 +1,18 @@
-// The cabin's props as ECS entities: the woodpile and the porch rocking chair outside,
+// The cabin's props as ECS entities: the woodpile, the porch rocking chair and, out on
+// the grounds, the firepit, dock and tool shed outside,
 // and the woodstove (with its skillet), pour-over station, broom (and the floor dust),
 // wall calendar, bed and welcome binder inside.
 // Pure: positions come from src/systems/layout.ts, household state from the save.
 
+import type { GroundsState } from '../systems/grounds';
 import type { InteriorState } from '../systems/interior';
 import { isDusk, stoveHeat } from '../systems/interior';
 import {
   CALENDAR_Y,
   COUNTER_TOP,
+  DOCK,
   DRESSER_TOP,
+  FIREPIT,
   FLOOR,
   INTERIOR_LAMP,
   LANTERN,
@@ -17,6 +21,7 @@ import {
   ROCKER_SEAT,
   ROCKER_STAND,
   sipSpot,
+  SHED,
   SKILLET_TOP,
   WOODPILE,
 } from '../systems/layout';
@@ -103,6 +108,32 @@ const DEFS: Record<PropId, PropDef> = {
     action: { type: 'chore', chore: 'tune-radio' },
     ...PROPS.radio,
   },
+  // Out on the grounds: the stone firepit by the lake, the dock and the tool shed.
+  firepit: {
+    label: 'firepit',
+    // Far enough to reach over a log bench (they ring it at 2.1 m).
+    reach: 3.2,
+    action: { type: 'chore', chore: 'light-firepit' },
+    x: FIREPIT.x,
+    z: FIREPIT.z,
+    rotation: 0,
+  },
+  dock: {
+    label: 'dock',
+    reach: 2.4,
+    action: { type: 'note', note: 'dock' },
+    x: DOCK.x,
+    z: DOCK.z0 + 1.6,
+    rotation: 0,
+  },
+  shed: {
+    label: 'tool shed',
+    reach: 2.4,
+    action: { type: 'note', note: 'shed' },
+    x: SHED.x,
+    z: SHED.z + SHED.halfD,
+    rotation: 0,
+  },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -119,6 +150,9 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   lamp: INTERIOR_LAMP.y - FLOOR - 0.1, // the glass chimney
   lantern: LANTERN.y - FLOOR,
   radio: DRESSER_TOP + 0.14,
+  firepit: 0.35,
+  dock: 0.25,
+  shed: 1.2,
 };
 
 /** Spawns every prop, with its household state from the save. */
@@ -172,6 +206,11 @@ export function syncHousehold(
     h.lit = interior.stove.lit;
   }
   for (const [, d] of world.each('dust')) d.level = interior.dust;
+}
+
+/** Mirrors the saved grounds (the lakeside firepit) into the simulation. */
+export function syncGrounds(world: ClearingWorld, grounds: GroundsState): void {
+  world.res.firepitLit = grounds.firepit.lit;
 }
 
 /** Starts the steam over a fresh pour-over. */

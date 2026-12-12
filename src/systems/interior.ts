@@ -184,7 +184,7 @@ export function sitRockingChair(interior: InteriorState): InteriorState {
  * Bedtime: warm lines for what the day held, in the order a day tends to go. Only what
  * happened is mentioned; an empty day gets a kind word too. Never a penalty.
  */
-export function dayRecap(today: DailyChores): string[] {
+export function dayRecap(today: DailyChores, extra: readonly string[] = []): string[] {
   const lines: string[] = [];
   if (today.lit) lines.push('You kept the woodstove crackling.');
   if (today.brewed > 0) {
@@ -200,6 +200,7 @@ export function dayRecap(today: DailyChores): string[] {
   if (today.satRockingChair) lines.push('You rocked a while on the porch, watching the pines.');
   if (today.playedRadio) lines.push('Music drifted from the old radio.');
   if (today.litLampsAtDusk) lines.push('You lit the lamps as the evening settled in.');
+  lines.push(...extra);
   if (lines.length === 0) lines.push('A quiet day. Those are good too.');
   return lines;
 }

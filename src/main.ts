@@ -17,6 +17,7 @@ import {
   startBrew,
   startCooking,
   startSip,
+  syncGrounds,
   syncHousehold,
 } from './ecs/interior';
 import { CLEARING_SYSTEMS } from './ecs/systems';
@@ -33,7 +34,14 @@ import type { View } from './engine/view';
 import { createWorld } from './engine/world';
 import { exportSave, importSave, loadGame, saveGame } from './storage/save';
 import { defaultCharacter, randomCharacter, type CharacterConfig } from './systems/character';
-import { performChore, readCalendar, restUntilMorning, type ChoreEffect } from './systems/chores';
+import {
+  performChore,
+  readCalendar,
+  restUntilMorning,
+  todayRecap,
+  type ChoreEffect,
+} from './systems/chores';
+import { NOTE_COPY } from './systems/grounds';
 import { ensureCompanion } from './systems/companion';
 import {
   currentNudge,
@@ -42,7 +50,7 @@ import {
   markSeen,
   type GuideState,
 } from './systems/guide';
-import { calendarPage, checklist, dayRecap } from './systems/interior';
+import { calendarPage, checklist } from './systems/interior';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
@@ -86,6 +94,7 @@ async function boot(): Promise<void> {
     interior: state.interior,
     day: state.day,
     firewood: state.cabin.firewood,
+    grounds: state.grounds,
   });
   const runner = new SystemRunner(clearing.world, CLEARING_SYSTEMS);
   const speech = new SpeechBubble();
@@ -121,6 +130,7 @@ async function boot(): Promise<void> {
   const commit = (next: GameState): void => {
     state = { ...next, guide: progressed(next) };
     syncHousehold(clearing.world, state.interior, state.day, state.cabin.firewood);
+    syncGrounds(clearing.world, state.grounds);
     persist(state);
     nudge.set(currentNudge(state.guide));
   };
@@ -155,6 +165,7 @@ async function boot(): Promise<void> {
       if (doChore('sip-coffee') === 'sip') startSip(clearing.world, clearing.player);
     },
     () => standUp(clearing.world, clearing.player),
+    () => game.toggleSeatView(),
   );
 
   const openCalendar = (): void => {
@@ -174,7 +185,7 @@ async function boot(): Promise<void> {
     input.setEnabled(false);
     openCard(
       'Turn in for the night?',
-      restBody(dayRecap(state.interior.today)),
+      restBody(todayRecap(state)),
       [
         { label: 'Not yet' },
         {
@@ -227,6 +238,9 @@ async function boot(): Promise<void> {
           break;
         case 'binder':
           openWelcomeBinder();
+          break;
+        case 'note':
+          showToast(NOTE_COPY[outcome.note], true);
           break;
         case 'greet': // the greeting arrives as an ECS event (speech bubble)
         case 'none':
@@ -410,6 +424,8 @@ async function boot(): Promise<void> {
         props: PROPS,
         inside: () => game.inside,
         seated: () => isSeated(clearing.world, clearing.player),
+        seatView: () => game.seatViewMode,
+        grounds: () => state.grounds,
         card: () => (isCardOpen() ? ui.cardTitle.textContent : null),
         creator: () => creator?.stage,
         characters: { build: buildCharacter, prepare: prepareCharacter, sets: partSetStats },
@@ -425,10 +441,15 @@ async function boot(): Promise<void> {
         audio.setMix(game.ambientMix());
         pills.set(
           ui.hud.hidden || isCardOpen()
-            ? { sip: false, stand: false }
+            ? { sip: false, stand: false, view: null }
             : {
                 sip: canSip(clearing.world, clearing.player),
                 stand: isSeated(clearing.world, clearing.player),
+                view: isSeated(clearing.world, clearing.player)
+                  ? game.seatViewMode === 'first'
+                    ? 'third'
+                    : 'first'
+                  : null,
               },
         );
         const speaker = speech.speaker;

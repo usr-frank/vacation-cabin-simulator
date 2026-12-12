@@ -60,7 +60,14 @@ function speak(world: ClearingWorld, e: Entity, line: string, reason: GreetReaso
 export function greet(world: ClearingWorld, e: Entity, reason: 'near' | 'tap'): void {
   const npc = world.get(e, 'npc');
   if (!npc) return;
-  speak(world, e, greetingLine(npc.stop, npc.line++, fireLit(world), lampsWanted(world)), reason);
+  const line = greetingLine(
+    npc.stop,
+    npc.line++,
+    fireLit(world),
+    lampsWanted(world),
+    world.res.firepitLit,
+  );
+  speak(world, e, line, reason);
 }
 
 /** True if both stand on the same side of the cabin wall (both in, or both out). */

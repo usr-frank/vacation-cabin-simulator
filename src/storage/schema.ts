@@ -10,6 +10,10 @@
 //                                             { schemaVersion: 5 } Milestone 7A
 //   v6  today's rituals gain ate, sippedPorchCoffee, satRockingChair
 //                                             { schemaVersion: 6 } Milestone 7B
+//   v7  interior gains lamps + radio; today gains litLampsAtDusk, playedRadio
+//                                             { schemaVersion: 7 } Milestone 8A
+//   v8  v7 + grounds (the lakeside firepit, and today's campfire)
+//                                             { schemaVersion: 8 } Milestone 8B
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -18,9 +22,10 @@
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
+import { createGrounds, sanitizeGrounds, type GroundsState } from '../systems/grounds';
 import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export interface GuestbookEntry {
   day: number;
@@ -114,8 +119,18 @@ export interface SaveV7 extends SaveBase {
   guide: GuideState;
 }
 
+export interface SaveV8 extends SaveBase {
+  schemaVersion: 8;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  guide: GuideState;
+  /** Outside the clearing: the lakeside firepit (lit or cold) and today's campfire. */
+  grounds: GroundsState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV7;
+export type SaveData = SaveV8;
 
 type Obj = Record<string, unknown>;
 
@@ -297,6 +312,27 @@ export function migrateV6toV7(v: SaveV6): SaveV7 {
   };
 }
 
+/** v7 → v8: the grounds arrive with a cold firepit and no campfire yet today. */
+export function migrateV7toV8(v: SaveV7): SaveV8 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 8,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...i.today },
+      calendarDay: i.calendarDay,
+      lamps: { ...i.lamps },
+      radio: i.radio,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+    grounds: createGrounds(),
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
@@ -305,6 +341,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   4: migrateV4toV5,
   5: migrateV5toV6,
   6: migrateV6toV7,
+  7: migrateV7toV8,
 };
 
 /**
@@ -327,6 +364,7 @@ function finalize(v: Obj): SaveData | undefined {
     companion: character === null ? null : ensureCompanion(character, stored),
     interior: sanitizeInterior(v['interior'], v['day'] as number),
     guide: sanitizeGuide(v['guide']),
+    grounds: sanitizeGrounds(v['grounds']),
   };
 }
 
