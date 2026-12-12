@@ -8,6 +8,8 @@
 //       wall-calendar day)                    { schemaVersion: 4 } Milestone 6
 //   v5  v4 + guide (first-day nudges dismissed / steps seen)
 //                                             { schemaVersion: 5 } Milestone 7A
+//   v6  today's rituals gain ate, sippedPorchCoffee, satRockingChair
+//                                             { schemaVersion: 6 } Milestone 7B
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -16,9 +18,9 @@
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
-import { createInterior, sanitizeInterior, type InteriorState } from '../systems/interior';
+import { START_DUST, freshDay, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export interface GuestbookEntry {
   day: number;
@@ -54,25 +56,42 @@ export interface SaveV3 extends SaveBase {
   companion: CompanionSave | null;
 }
 
+/** The interior as v4 and v5 stored it (before the eat / drink / sit rituals). */
+export interface InteriorV4 {
+  stove: { logs: number; lit: boolean };
+  dust: number;
+  today: { lit: boolean; brewed: number; swept: boolean };
+  calendarDay: number;
+}
+
 export interface SaveV4 extends SaveBase {
   schemaVersion: 4;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
   /** The cabin room: stove, floor dust, today's chores and the wall calendar. */
-  interior: InteriorState;
+  interior: InteriorV4;
 }
 
 export interface SaveV5 extends SaveBase {
   schemaVersion: 5;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
-  interior: InteriorState;
+  interior: InteriorV4;
   /** The first-day guide: which gentle nudges are done, or dismissed for good. */
   guide: GuideState;
 }
 
+export interface SaveV6 extends SaveBase {
+  schemaVersion: 6;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  /** The room, with today's rituals (fire, coffee, sweeping, meal, porch coffee, rocking). */
+  interior: InteriorState;
+  guide: GuideState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV5;
+export type SaveData = SaveV6;
 
 type Obj = Record<string, unknown>;
 
@@ -154,16 +173,24 @@ export function migrateV3toV4(v: SaveV3): SaveV4 {
     companion: v.companion
       ? { character: { ...v.companion.character }, stop: v.companion.stop }
       : null,
-    interior: createInterior(v.day),
+    interior: {
+      stove: { logs: 0, lit: false },
+      dust: START_DUST,
+      today: { lit: false, brewed: 0, swept: false },
+      calendarDay: v.day,
+    },
   };
 }
 
-const copyInterior = (i: InteriorState): InteriorState => ({
+const copyInterior = (i: InteriorV4): InteriorV4 => ({
   stove: { ...i.stove },
   dust: i.dust,
-  today: { ...i.today },
+  today: { lit: i.today.lit, brewed: i.today.brewed, swept: i.today.swept },
   calendarDay: i.calendarDay,
 });
+
+const copyCompanion = (c: CompanionSave | null): CompanionSave | null =>
+  c ? { character: { ...c.character }, stop: c.stop } : null;
 
 /**
  * v4 → v5: the first-day guide was added. Steps the player has clearly already done
@@ -189,12 +216,34 @@ export function migrateV4toV5(v: SaveV4): SaveV5 {
   };
 }
 
+/**
+ * v5 → v6: eat, drink and sleep became small daily rituals. Nothing was done yet
+ * today in the old save, so the new flags start false; everything else is kept.
+ */
+export function migrateV5toV6(v: SaveV5): SaveV6 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 6,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...freshDay(), lit: i.today.lit, brewed: i.today.brewed, swept: i.today.swept },
+      calendarDay: i.calendarDay,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
   2: migrateV2toV3,
   3: migrateV3toV4,
   4: migrateV4toV5,
+  5: migrateV5toV6,
 };
 
 /**

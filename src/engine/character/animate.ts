@@ -6,6 +6,23 @@ const FULL_STRIDE_SPEED = 3.2;
 /** Seconds per breath while idle. */
 const BREATH_PERIOD = 3.8;
 
+/** Held poses layered over idle/walk: sitting (the rocking chair) and sipping a mug. */
+export interface RigPose {
+  sit: boolean;
+  sip: boolean;
+}
+const STANDING: RigPose = { sit: false, sip: false };
+
+/** Sitting: thighs forward, knees bent, hips down onto a seat about 0.5 m up. */
+const SIT_THIGH = -1.42;
+const SIT_KNEE = 1.38;
+const SIT_DROP = -0.27;
+/** Sipping: the right hand brings the mug up to the mouth. */
+const SIP_ARM = -0.62;
+const SIP_ELBOW = -2.05;
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smoothstep = (a: number, b: number, x: number): number => {
   const t = clamp01((x - a) / (b - a));
@@ -28,7 +45,8 @@ function wander(t: number, seed: number): number {
  *   thumbstick/WASD speed (a light push gives a slow stroll, full push a brisk walk);
  *   knees bend in the swing phase, arms counter-swing with soft elbows, the hips bob
  *   and twist against the shoulders.
- * Idle and walk cross-fade, so starting and stopping never pops.
+ * Idle and walk cross-fade, so starting and stopping never pops; sitting down and
+ * raising a mug blend in over the top the same way.
  */
 export class CharacterAnimator {
   private time = Math.random() * 20;
@@ -36,11 +54,18 @@ export class CharacterAnimator {
   private phase = 0;
   private walk = 0; // 0 idle … 1 walking (smoothed)
   private stride = 0; // stride intensity (smoothed)
+  private sitting = 0; // 0 standing … 1 seated (smoothed)
+  private sipping = 0; // 0 arm down … 1 mug at the lips (smoothed)
 
   constructor(private readonly sk: Skeleton) {}
 
+  /** Right hand's holding blend: 0 (arm down) – 1 (mug raised). */
+  get sipAmount(): number {
+    return this.sipping;
+  }
+
   /** @param speed horizontal speed in metres per second. */
-  update(dt: number, speed: number): void {
+  update(dt: number, speed: number, pose: RigPose = STANDING): void {
     const { sk } = this;
     const { body, chest } = sk;
     const { hips, spine, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR } = sk.sockets;
@@ -106,5 +131,39 @@ export class CharacterAnimator {
     head.rotation.x = -p.stoop * 0.8 - 0.05 * amp * w + 0.012 * breath * idle;
     head.rotation.y = -spine.rotation.y * 0.7 + idle * 0.22 * wander(t, this.seed);
     head.rotation.z = idle * 0.04 * wander(t * 0.8, this.seed + 4);
+
+    // --- Sitting (eases down over about half a second) -----------------------------------
+    this.sitting += ((pose.sit ? 1 : 0) - this.sitting) * (1 - Math.exp(-6 * dt));
+    const s = smoothstep(0, 1, this.sitting);
+    if (s > 0.001) {
+      legL.rotation.x = lerp(legL.rotation.x, SIT_THIGH, s);
+      legR.rotation.x = lerp(legR.rotation.x, SIT_THIGH, s);
+      shinL.rotation.x = lerp(shinL.rotation.x, SIT_KNEE, s);
+      shinR.rotation.x = lerp(shinR.rotation.x, SIT_KNEE, s);
+      body.position.y = lerp(body.position.y, SIT_DROP, s);
+      body.position.z = lerp(body.position.z, -0.05, s);
+      hips.rotation.y *= 1 - s;
+      spine.rotation.x = lerp(spine.rotation.x, p.stoop - 0.12, s); // settle back
+      spine.rotation.y *= 1 - s;
+      // Hands resting in the lap.
+      armL.rotation.x = lerp(armL.rotation.x, -0.42, s);
+      armR.rotation.x = lerp(armR.rotation.x, -0.42, s);
+      foreL.rotation.x = lerp(foreL.rotation.x, -0.75, s);
+      foreR.rotation.x = lerp(foreR.rotation.x, -0.75, s);
+    } else {
+      body.position.z = 0;
+    }
+
+    // --- Sipping: raise the mug, small slow sips, lower it again ------------------------
+    this.sipping += ((pose.sip ? 1 : 0) - this.sipping) * (1 - Math.exp(-3.5 * dt));
+    const q = smoothstep(0, 1, this.sipping);
+    if (q > 0.001) {
+      const sip = 0.5 + 0.5 * Math.sin(t * 2.2);
+      armR.rotation.x = lerp(armR.rotation.x, SIP_ARM, q);
+      armR.rotation.z = lerp(armR.rotation.z, 0.32, q);
+      foreR.rotation.x = lerp(foreR.rotation.x, SIP_ELBOW - 0.18 * sip, q);
+      head.rotation.x -= 0.1 * q * sip;
+      head.rotation.y *= 1 - q;
+    }
   }
 }

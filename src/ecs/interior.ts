@@ -1,16 +1,34 @@
-// The cabin's props as ECS entities: the woodpile outside, and the woodstove,
-// pour-over station, broom (and the floor dust), wall calendar and bed inside.
+// The cabin's props as ECS entities: the woodpile and the porch rocking chair outside,
+// and the woodstove (with its skillet), pour-over station, broom (and the floor dust),
+// wall calendar, bed and welcome binder inside.
 // Pure: positions come from src/systems/layout.ts, household state from the save.
 
 import type { InteriorState } from '../systems/interior';
 import { stoveHeat } from '../systems/interior';
-import { CALENDAR_Y, COUNTER_TOP, insideCabin, PROPS, WOODPILE } from '../systems/layout';
+import {
+  CALENDAR_Y,
+  COUNTER_TOP,
+  insideCabin,
+  PROPS,
+  ROCKER_SEAT,
+  ROCKER_STAND,
+  sipSpot,
+  SKILLET_TOP,
+  WOODPILE,
+} from '../systems/layout';
 import type { PropId } from '../systems/props';
 import { transformAt, type ClearingWorld, type InteractAction } from './components';
 import type { Entity } from './world';
 
 /** Seconds of steam after brewing a pour-over. */
 export const BREW_STEAM = 14;
+/** Seconds the skillet sizzles (and steams) after cooking a meal. */
+export const SIZZLE = 9;
+/** How far (radians) the rocking chair tips either way, and its period (seconds). */
+export const ROCK_ANGLE = 0.075;
+export const ROCK_PERIOD = 3.4;
+/** Seconds a slow sip of coffee lasts. */
+export const SIP_TIME = 4.5;
 /** How fast the fire's heat follows the logs in the stove (per second). */
 const HEAT_RATE = 0.7;
 
@@ -56,6 +74,13 @@ const DEFS: Record<PropId, PropDef> = {
   calendar: { label: 'wall calendar', reach: 2.2, action: { type: 'calendar' }, ...PROPS.calendar },
   bed: { label: 'bed', reach: 2.0, action: { type: 'rest' }, ...PROPS.bed },
   binder: { label: 'welcome binder', reach: 2.0, action: { type: 'binder' }, ...PROPS.binder },
+  skillet: {
+    label: 'skillet',
+    reach: 2.0,
+    action: { type: 'chore', chore: 'cook-meal' },
+    ...PROPS.skillet,
+  },
+  rocker: { label: 'rocking chair', reach: 2.2, action: { type: 'sit' }, ...PROPS.rocker },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -67,6 +92,8 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   calendar: CALENDAR_Y,
   bed: 0.7,
   binder: COUNTER_TOP + 0.03,
+  skillet: SKILLET_TOP,
+  rocker: 0.6,
 };
 
 /** Spawns every prop, with its household state from the save. */
@@ -96,6 +123,7 @@ export function spawnProps(
   world.add(out.stove, 'hearth', { logs: 0, lit: false, heat: 0 });
   world.add(out.coffee, 'brewer', { steam: 0 });
   world.add(out.broom, 'dust', { level: 0 });
+  world.add(out.skillet, 'skillet', { sizzle: 0 });
   syncHousehold(world, interior, day, firewood);
   const hearth = world.get(out.stove, 'hearth');
   if (hearth) hearth.heat = stoveHeat(hearth); // a loaded save starts warm, not fading in
@@ -111,6 +139,7 @@ export function syncHousehold(
 ): void {
   world.res.day = day;
   world.res.firewood = firewood;
+  world.res.today = { ...interior.today };
   for (const [, h] of world.each('hearth')) {
     h.logs = interior.stove.logs;
     h.lit = interior.stove.lit;
@@ -121,6 +150,84 @@ export function syncHousehold(
 /** Starts the steam over a fresh pour-over. */
 export function startBrew(world: ClearingWorld): void {
   for (const [, b] of world.each('brewer')) b.steam = BREW_STEAM;
+}
+
+/** Starts the sizzle (and steam) of a skillet supper. */
+export function startCooking(world: ClearingWorld): void {
+  for (const [, k] of world.each('skillet')) k.sizzle = SIZZLE;
+}
+
+/** Seconds of skillet sizzle left. */
+export function sizzleLeft(world: ClearingWorld): number {
+  for (const [, k] of world.each('skillet')) return k.sizzle;
+  return 0;
+}
+
+/**
+ * Sits `who` down in the rocking chair: onto the seat, facing out toward the pines,
+ * and still. The movement and collision systems leave a seated body where it is.
+ */
+export function sitDown(world: ClearingWorld, who: Entity, seat: Entity): void {
+  const t = world.get(who, 'transform');
+  const m = world.get(who, 'mover');
+  if (!t) return;
+  t.x = t.prevX = ROCKER_SEAT.x;
+  t.z = t.prevZ = ROCKER_SEAT.z;
+  t.heading = t.prevHeading = ROCKER_SEAT.heading;
+  if (m) {
+    m.vx = m.vz = m.wantX = m.wantZ = m.speed = 0;
+    m.face = null;
+  }
+  world.add(who, 'seated', { seat, since: world.res.time });
+}
+
+/** Gets up from the chair, one step in front of it. */
+export function standUp(world: ClearingWorld, who: Entity): void {
+  if (!world.has(who, 'seated')) return;
+  world.remove(who, 'seated');
+  const t = world.get(who, 'transform');
+  if (t) {
+    t.x = t.prevX = ROCKER_STAND.x;
+    t.z = t.prevZ = ROCKER_STAND.z;
+  }
+  world.emit({ type: 'stood', player: who });
+}
+
+export function isSeated(world: ClearingWorld, who: Entity): boolean {
+  return world.has(who, 'seated');
+}
+
+/**
+ * The chair's tilt (radians, + leans back) `seconds` after sitting down: a slow,
+ * gentle rock that eases in so sitting never jolts.
+ */
+export function rockAngle(seconds: number): number {
+  if (seconds <= 0) return 0;
+  const ease = Math.min(1, seconds / 1.6);
+  return ROCK_ANGLE * ease * ease * Math.sin((seconds * 2 * Math.PI) / ROCK_PERIOD);
+}
+
+/** The rocking chair's current tilt (0 when nobody is sitting in it). */
+export function chairTilt(world: ClearingWorld): number {
+  for (const [, s] of world.each('seated')) return rockAngle(world.res.time - s.since);
+  return 0;
+}
+
+/**
+ * Whether the player can take a slow sip of today's coffee right now: there is a
+ * fresh pour-over, they haven't savoured one yet, and they are on the porch or by
+ * the stove (and not already mid-sip).
+ */
+export function canSip(world: ClearingWorld, who: Entity): boolean {
+  const { today } = world.res;
+  const t = world.get(who, 'transform');
+  if (!t || today.brewed <= 0 || today.sippedPorchCoffee || world.has(who, 'sipping')) return false;
+  return sipSpot(t.x, t.z) !== null;
+}
+
+/** Starts a slow sip (the view raises a mug for SIP_TIME seconds). */
+export function startSip(world: ClearingWorld, who: Entity): void {
+  world.add(who, 'sipping', { left: SIP_TIME });
 }
 
 /** The prop entity with this id. */
@@ -158,7 +265,7 @@ export function isIndoors(world: ClearingWorld, e: Entity): boolean {
   return t ? insideCabin(t.x, t.z) : false;
 }
 
-/** Fire heat eases toward its logs; coffee steam fades. */
+/** Fire heat eases toward its logs; coffee steam, the skillet's sizzle and a sip fade. */
 export function hearthSystem(world: ClearingWorld, dt: number): void {
   for (const [, h] of world.each('hearth')) {
     const target = stoveHeat(h);
@@ -167,4 +274,9 @@ export function hearthSystem(world: ClearingWorld, dt: number): void {
     if (Math.abs(target - h.heat) < 1e-4) h.heat = target;
   }
   for (const [, b] of world.each('brewer')) b.steam = Math.max(0, b.steam - dt);
+  for (const [, k] of world.each('skillet')) k.sizzle = Math.max(0, k.sizzle - dt);
+  for (const [e, s] of world.each('sipping')) {
+    s.left -= dt;
+    if (s.left <= 0) world.remove(e, 'sipping');
+  }
 }

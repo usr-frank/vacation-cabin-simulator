@@ -32,6 +32,8 @@ export interface WorldView extends InteriorView {
   firewood: number;
   /** Front door: 0 shut – 1 open. */
   doorOpen: number;
+  /** The porch rocking chair's tilt, radians (+ leans back; 0 when empty). */
+  rock: number;
 }
 
 /**
@@ -149,9 +151,13 @@ export function createWorld(): World {
   const black = new Color('#000000');
   const c = CABIN_BOUNDS;
   const props: Partial<Record<PropId, Object3D>> = { woodpile };
-  const syncProps = (): void => void Object.assign(props, interior.objects);
+  const syncProps = (): void => {
+    Object.assign(props, interior.objects);
+    if (cabin.rocker) props.rocker = cabin.rocker;
+  };
   syncProps();
   void interior.ready.then(syncProps);
+  void cabin.ready.then(syncProps);
 
   return {
     scene,
@@ -164,7 +170,8 @@ export function createWorld(): World {
     ],
     update(focus, time, dt, view) {
       sky.follow(focus);
-      cabin.update(time, dt, view.doorOpen, view.indoors);
+      const chairGlow = view.highlight === 'rocker' ? 0.14 + 0.08 * Math.sin(time * 3) : 0;
+      cabin.update(time, dt, view.doorOpen, view.indoors, view.rock, chairGlow);
       interior.update(time, view, view.highlight);
       updateSmoke(time, cabin.chimneyTop, view.heat);
       logs.count = ROUNDS + Math.min(STACK, Math.max(0, Math.floor(view.firewood)));

@@ -3,12 +3,18 @@
 //   wind  – looping brown noise through a slowly swept low-pass (softer indoors)
 //   fire  – woodstove crackle: a low ember rumble plus sparse random pops, its level
 //           set every frame from the fire's heat and how close the player is
+//   sizzle – a skillet supper: bright hiss with fat spits, while the meal cooks
+//   creak – the porch rocking chair: a soft wooden groan at each end of its rock
 
 export interface AmbientMix {
   /** Fire loudness, 0 (cold or far away) – 1 (roaring, right beside it). */
   fire: number;
   /** 0 (outside) – 1 (inside the cabin): wind is muffled indoors. */
   indoors: number;
+  /** Skillet sizzle loudness, 0 (quiet) – 1 (fresh in the pan, right beside it). */
+  sizzle: number;
+  /** The rocking chair's tilt in radians (0 when nobody is sitting in it). */
+  rock: number;
 }
 
 export class AmbientAudio {
@@ -16,7 +22,10 @@ export class AmbientAudio {
   private windGain: GainNode | undefined;
   private windFilter: BiquadFilterNode | undefined;
   private fireGain: GainNode | undefined;
-  private last: AmbientMix = { fire: 0, indoors: 0 };
+  private sizzleGain: GainNode | undefined;
+  private last: AmbientMix = { fire: 0, indoors: 0, sizzle: 0, rock: 0 };
+  /** Which way the chair was last rocking (+1 back, -1 forward), for the creak. */
+  private rockDir = 0;
 
   /** Call synchronously inside the first user gesture (e.g. the "Enter Cabin" tap). */
   unlock(): void {
@@ -29,6 +38,7 @@ export class AmbientAudio {
     void ctx.resume();
     this.startWind(ctx);
     this.startFire(ctx);
+    this.startSizzle(ctx);
   }
 
   suspend(): void {
@@ -44,6 +54,22 @@ export class AmbientAudio {
     const ctx = this.ctx;
     if (!ctx || !this.windGain || !this.fireGain || !this.windFilter) return;
     const now = ctx.currentTime;
+    if (this.sizzleGain && Math.abs(mix.sizzle - this.last.sizzle) > 0.01) {
+      this.sizzleGain.gain.setTargetAtTime(0.32 * mix.sizzle, now, 0.25);
+      this.last.sizzle = mix.sizzle;
+    }
+    // A creak each time the chair turns at the end of its rock.
+    const delta = mix.rock - this.last.rock;
+    this.last.rock = mix.rock;
+    if (Math.abs(delta) > 1e-5) {
+      const dir = Math.sign(delta);
+      if (this.rockDir !== 0 && dir !== this.rockDir && Math.abs(mix.rock) > 0.03) {
+        this.creak(ctx, mix.rock > 0 ? 1 : 0.7);
+      }
+      this.rockDir = dir;
+    } else if (mix.rock === 0) {
+      this.rockDir = 0;
+    }
     if (Math.abs(mix.fire - this.last.fire) > 0.01) {
       this.fireGain.gain.setTargetAtTime(0.55 * mix.fire, now, 0.3);
       this.last.fire = mix.fire;
@@ -89,6 +115,79 @@ export class AmbientAudio {
     lfo.start();
     this.windGain = gain;
     this.windFilter = filter;
+  }
+
+  /** A looping sizzle: bright, fizzy hiss with little spits of fat. Silent until cooking. */
+  private startSizzle(ctx: AudioContext): void {
+    const seconds = 3;
+    const rate = ctx.sampleRate;
+    const buffer = ctx.createBuffer(1, rate * seconds, rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      // Fizz: noise whose level flutters quickly.
+      const flutter = 0.55 + 0.45 * Math.sin(i * 0.0021) * Math.sin(i * 0.00037);
+      data[i] = (Math.random() * 2 - 1) * 0.35 * flutter;
+    }
+    let t = 0;
+    while (t < seconds - 0.05) {
+      t += 0.01 + Math.random() * 0.09;
+      const start = Math.floor(t * rate);
+      const length = Math.floor((0.002 + Math.random() * 0.008) * rate);
+      const amp = 0.3 + Math.random() * 0.7;
+      for (let k = 0; k < length && start + k < data.length; k++) {
+        data[start + k] = (data[start + k] ?? 0) + (Math.random() * 2 - 1) * amp * (1 - k / length);
+      }
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'highpass';
+    tone.frequency.value = 2600;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(tone).connect(gain).connect(ctx.destination);
+    source.start();
+    this.sizzleGain = gain;
+  }
+
+  /** One soft wooden creak: a slow, wavering groan through a narrow band. */
+  private creak(ctx: AudioContext, level: number): void {
+    const now = ctx.currentTime;
+    const length = 0.32 + Math.random() * 0.12;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const base = 150 + Math.random() * 60;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.linearRampToValueAtTime(base * 1.35, now + length * 0.6);
+    osc.frequency.linearRampToValueAtTime(base * 1.1, now + length);
+    // Stick-slip: a fast wobble in pitch makes it sound like wood, not a whistle.
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 38 + Math.random() * 14;
+    const depth = ctx.createGain();
+    depth.gain.value = base * 0.12;
+    wobble.connect(depth).connect(osc.frequency);
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 900;
+    band.Q.value = 3;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.07 * level, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + length);
+    osc.connect(band).connect(gain).connect(ctx.destination);
+    osc.start(now);
+    wobble.start(now);
+    osc.stop(now + length + 0.05);
+    wobble.stop(now + length + 0.05);
+    // One-shot nodes free themselves once stopped and disconnected.
+    osc.onended = () => {
+      osc.disconnect();
+      wobble.disconnect();
+      depth.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
   }
 
   /** A looping crackle: a warm ember rumble with sparse, uneven pops and snaps. */

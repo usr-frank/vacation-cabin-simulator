@@ -1,4 +1,5 @@
-// Paper cards: the wall calendar, "turn in for the night?" and the Welcome Binder.
+// Paper cards: the wall calendar, "turn in for the night?" (with a recap of the day)
+// and the Welcome Binder.
 // Plain semantic HTML.
 
 import { DAYS_PER_SEASON } from '../systems/season';
@@ -124,8 +125,14 @@ export function calendarTitle(page: CalendarPage): string {
   return `${capital(page.season)} · day ${page.dayOfSeason}`;
 }
 
-export function restBody(): Node[] {
+/** Turning in: a few warm lines about the day, then what the night brings. */
+export function restBody(recap: readonly string[]): Node[] {
+  const ul = el('ul', undefined, 'rest-recap');
+  ul.setAttribute('aria-label', 'Today');
+  for (const line of recap) ul.append(el('li', line));
   return [
+    el('p', 'Today:', 'rest-recap-title'),
+    ul,
     el('p', 'The fire will burn down to embers overnight, and a new day starts in the morning.'),
   ];
 }

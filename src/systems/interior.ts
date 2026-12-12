@@ -20,11 +20,32 @@ export interface StoveState {
   lit: boolean;
 }
 
-/** What has been done today; resets each morning. */
+/**
+ * What has been done today; resets each morning. These are rituals, not needs: there
+ * are no hunger, thirst or energy meters, and skipping any of them costs nothing.
+ */
 export interface DailyChores {
   lit: boolean;
   brewed: number;
   swept: boolean;
+  /** Cooked and ate a skillet meal on the lit stove. */
+  ate: boolean;
+  /** Sipped today's pour-over slowly, on the porch or by the stove. */
+  sippedPorchCoffee: boolean;
+  /** Sat a while in the porch rocking chair. */
+  satRockingChair: boolean;
+}
+
+/** A fresh morning's list: nothing done yet. */
+export function freshDay(): DailyChores {
+  return {
+    lit: false,
+    brewed: 0,
+    swept: false,
+    ate: false,
+    sippedPorchCoffee: false,
+    satRockingChair: false,
+  };
 }
 
 export interface InteriorState {
@@ -40,7 +61,7 @@ export function createInterior(day: number): InteriorState {
   return {
     stove: { logs: 0, lit: false },
     dust: START_DUST,
-    today: { lit: false, brewed: 0, swept: false },
+    today: freshDay(),
     calendarDay: day,
   };
 }
@@ -100,6 +121,64 @@ export function markLit(interior: InteriorState): InteriorState {
   return interior.today.lit ? interior : { ...interior, today: { ...interior.today, lit: true } };
 }
 
+// --- Eat, drink and unwind (Milestone 7B) ------------------------------------
+
+export type MealOutcome = 'cooked' | 'cold-stove' | 'full';
+
+/** The cast-iron skillet only cooks on a lit stove, and once is plenty for a day. */
+export function cookMeal(interior: InteriorState): {
+  interior: InteriorState;
+  outcome: MealOutcome;
+} {
+  if (!interior.stove.lit) return { interior, outcome: 'cold-stove' };
+  if (interior.today.ate) return { interior, outcome: 'full' };
+  return { interior: { ...interior, today: { ...interior.today, ate: true } }, outcome: 'cooked' };
+}
+
+export type SipOutcome = 'sipped' | 'no-coffee' | 'savoured';
+
+/** Sip today's pour-over slowly (it has to have been brewed first). */
+export function sipCoffee(interior: InteriorState): {
+  interior: InteriorState;
+  outcome: SipOutcome;
+} {
+  if (interior.today.brewed <= 0) return { interior, outcome: 'no-coffee' };
+  if (interior.today.sippedPorchCoffee) return { interior, outcome: 'savoured' };
+  return {
+    interior: { ...interior, today: { ...interior.today, sippedPorchCoffee: true } },
+    outcome: 'sipped',
+  };
+}
+
+/** Sitting in the porch rocking chair (counts once a day for the bedtime recap). */
+export function sitRockingChair(interior: InteriorState): InteriorState {
+  return interior.today.satRockingChair
+    ? interior
+    : { ...interior, today: { ...interior.today, satRockingChair: true } };
+}
+
+/**
+ * Bedtime: warm lines for what the day held, in the order a day tends to go. Only what
+ * happened is mentioned; an empty day gets a kind word too. Never a penalty.
+ */
+export function dayRecap(today: DailyChores): string[] {
+  const lines: string[] = [];
+  if (today.lit) lines.push('You kept the woodstove crackling.');
+  if (today.brewed > 0) {
+    lines.push(
+      today.brewed === 1
+        ? 'You brewed a pour-over.'
+        : `You brewed ${today.brewed} pour-overs. A good coffee day.`,
+    );
+  }
+  if (today.sippedPorchCoffee) lines.push('You took your time over a warm mug.');
+  if (today.ate) lines.push('You cooked a skillet supper on the stove.');
+  if (today.swept) lines.push('The floorboards are swept clean.');
+  if (today.satRockingChair) lines.push('You rocked a while on the porch, watching the pines.');
+  if (lines.length === 0) lines.push('A quiet day. Those are good too.');
+  return lines;
+}
+
 // --- Days and the wall calendar ------------------------------------------------
 
 /** Overnight: the fire burns down to ash, a little dust settles, and the chores reset. */
@@ -107,7 +186,7 @@ export function overnight(interior: InteriorState): InteriorState {
   return {
     stove: { logs: 0, lit: false },
     dust: Math.min(1, interior.dust + DUST_PER_DAY),
-    today: { lit: false, brewed: 0, swept: false },
+    today: freshDay(),
     calendarDay: interior.calendarDay,
   };
 }
@@ -174,6 +253,9 @@ export function sanitizeInterior(raw: unknown, day: number): InteriorState {
       lit: today['lit'] === true,
       brewed: Math.max(0, Math.round(num(today['brewed'], 0))),
       swept: today['swept'] === true,
+      ate: today['ate'] === true,
+      sippedPorchCoffee: today['sippedPorchCoffee'] === true,
+      satRockingChair: today['satRockingChair'] === true,
     },
     calendarDay: clamp(Math.round(num(raw['calendarDay'], day)), 1, Math.max(1, day)),
   };

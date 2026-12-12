@@ -296,6 +296,24 @@ body {
   text-decoration-color: rgb(164 69 42 / 0.6);
 }
 
+.rest-recap-title {
+  margin-bottom: 0.2rem;
+}
+
+.rest-recap {
+  list-style: none;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.rest-recap li::before {
+  content: '~ ';
+  color: rgb(164 69 42 / 0.7);
+}
+
 .paper-card-actions {
   display: flex;
   gap: 0.6rem;
@@ -578,5 +596,56 @@ body {
   }
   .binder-notes dd {
     margin-bottom: 0.35rem;
+  }
+}
+
+/* Ritual pills: small paper tags above the toast, on the right (the thumbstick is left). */
+.ritual-pills {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 7rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+
+.ritual-pill {
+  pointer-events: auto;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.55rem 1.1rem;
+  border: 0;
+  border-radius: 1.4rem;
+  background: #f8f0dc;
+  color: #4a3222;
+  font: inherit;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+  box-shadow:
+    0 0.3rem 1rem rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px rgb(150 110 70 / 0.3);
+  transform: rotate(-1deg);
+  animation: ritual-pill-in 0.5s ease;
+  cursor: pointer;
+}
+
+.ritual-pill:active {
+  transform: rotate(-1deg) scale(0.96);
+}
+
+.ritual-pill[hidden] {
+  display: none;
+}
+
+.hud:has(.paper-card:not([hidden])) .ritual-pills {
+  visibility: hidden;
+}
+
+@keyframes ritual-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem) rotate(-1deg);
   }
 }

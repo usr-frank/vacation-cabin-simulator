@@ -10,6 +10,9 @@ per prop:
       FireGlow       the stove window (its own "FireGlow" material: the game
                      brightens it when the fire is lit)
       FireOrigin     empty: where the fire's warm light sits
+    Skillet        cast-iron skillet on the stovetop with a simple supper in it
+                   (origin: the stove's, so it is placed exactly like the stove)
+      SizzleOrigin   empty: where the cooking steam rises
     CoffeeStation  pour-over counter: dripper, carafe, mug, hand grinder, shelf
       SteamOrigin    empty: where the coffee steam rises
     Broom          straw broom leaning on the wall, with a dustpan
@@ -190,21 +193,52 @@ def woodstove(m):
     add(bc.cylinder("Damper", m["brass"], (0, 0.12, 1.15), 0.083, 0.02, 12))
     add(bc.sphere("Elbow", m["iron"], (0, 0.12, 1.79), 0.085))
     add(pipe_y("PipeBack", m["iron"], 0.12, 0.66, 0, 1.79, 0.075))
-    # Enamel kettle warming on the stovetop.
-    kx, ky = 0.12, 0.06
+    # Enamel kettle warming at the back of the stovetop (the skillet takes the front).
+    kx, ky = 0.185, 0.13
     add(bc.cylinder("Kettle", m["enamel"], (kx, ky, 0.8), 0.1, 0.13, 14))
     add(bc.cone("KettleLid", m["enamel"], (kx, ky, 0.89), 0.08, 0.02, 0.05, 12))
     add(bc.sphere("KettleKnob", m["iron"], (kx, ky, 0.925), 0.018))
     spout = bc.cone("Spout", m["enamel"], (0, 0, 0), 0.025, 0.012, 0.12, 8)
-    spout.rotation_euler = (0, -0.9, 0)
-    spout.location = (kx - 0.13, ky, 0.85)
+    spout.rotation_euler = (0.9, 0, 0)
+    spout.location = (kx, ky - 0.13, 0.85)
     add(spout)
-    add(bc.box("KettleHandle", m["iron"], (kx, ky, 0.95), (0.16, 0.02, 0.02), 0.004))
-    for x in (kx - 0.075, kx + 0.075):
-        add(bc.box(f"HandlePost{x}", m["iron"], (x, ky, 0.91), (0.015, 0.015, 0.08), 0.0))
+    add(bc.box("KettleHandle", m["iron"], (kx, ky, 0.95), (0.02, 0.16, 0.02), 0.004))
+    for y in (ky - 0.075, ky + 0.075):
+        add(bc.box(f"HandlePost{y}", m["iron"], (kx, y, 0.91), (0.015, 0.015, 0.08), 0.0))
     stove = bc.join(parts, "Woodstove")
     glow = bc.box("FireGlow", m["fire"], (0, -0.237, 0.43), (0.28, 0.012, 0.2), 0.0)
     return stove, [glow], {"FireOrigin": (0, -0.35, 0.5)}
+
+
+SKILLET = (-0.1, -0.08, 0.735)  # pan centre on the stovetop, stove-local (keep in sync with layout.ts)
+
+
+def skillet(m):
+    """A well-seasoned cast-iron skillet with crisp potatoes, onion and an egg."""
+    sx, sy, sz = SKILLET
+    parts = [bc.cylinder("Pan", m["iron"], (sx, sy, sz + 0.012), 0.125, 0.024, 18)]
+    add = parts.append
+    add(bc.cone("PanWall", m["iron"], (sx, sy, sz + 0.04), 0.122, 0.135, 0.034, 18))
+    add(bc.cylinder("PanFloor", m["seared"], (sx, sy, sz + 0.027), 0.112, 0.006, 18))
+    handle = bc.box("PanHandle", m["iron"], (sx - 0.21, sy, sz + 0.045), (0.17, 0.032, 0.02), 0.006)
+    handle.rotation_euler = (0, -0.18, 0)
+    add(handle)
+    add(bc.box("PanLug", m["iron"], (sx + 0.145, sy, sz + 0.05), (0.04, 0.05, 0.014), 0.005))
+    # Supper: golden potato cubes, onion slivers and a sunny egg.
+    potatoes = ((-0.05, -0.04), (0.02, -0.06), (0.06, 0.0), (-0.06, 0.03), (0.0, 0.05), (0.07, 0.05), (-0.02, -0.0))
+    for i, (px, py) in enumerate(potatoes):
+        cube = bc.box(f"Potato{i}", m["potato"], (sx + px, sy + py, sz + 0.042), (0.03, 0.028, 0.024), 0.006)
+        cube.rotation_euler = (0, 0, 0.6 * i)
+        add(cube)
+    for i in range(3):
+        a = 1.3 + i * 1.9
+        sliver = bc.box(f"Onion{i}", m["onion"], (sx + 0.05 * math.cos(a), sy + 0.05 * math.sin(a), sz + 0.034), (0.04, 0.008, 0.006), 0.002)
+        sliver.rotation_euler = (0, 0, a + 1.2)
+        add(sliver)
+    add(bc.blob("EggWhite", m["ceramic"], (sx + 0.03, sy - 0.015, sz + 0.034), (0.05, 0.042, 0.006)))
+    add(bc.sphere("EggYolk", m["pencil"], (sx + 0.03, sy - 0.015, sz + 0.04), 0.016))
+    pan = bc.join(parts, "Skillet")
+    return pan, [], {"SizzleOrigin": (sx, sy, sz + 0.08)}
 
 
 def coffee_station(m):
@@ -362,6 +396,9 @@ def main() -> None:
         "kraft": bc.paint_material("Kraft", "#a07a50", 0.9),
         "pencil": bc.paint_material("Pencil", "#e5b83a", 0.6),
         "leaf": bc.paint_material("Leaf", "#4f7a3c", 0.8),
+        "seared": bc.paint_material("Seared", "#3a2416", 0.6),
+        "potato": bc.paint_material("Potato", "#d9a441", 0.6),
+        "onion": bc.paint_material("Onion", "#efe0b8", 0.5),
         "pine": bc.planks_material("Pine", "#d4a673", "#9b6d43", "X", 0.14, 0.4),
         "block": bc.planks_material("Block", "#b98656", "#7e5332", "X", 0.06, 0.3),
         "rug": rug_material("Rug"),
@@ -369,7 +406,7 @@ def main() -> None:
         "fire": fire_material("FireGlow"),
     }
 
-    builders = (woodstove, coffee_station, broom, rag_rug, welcome_binder, calendar)
+    builders = (woodstove, skillet, coffee_station, broom, rag_rug, welcome_binder, calendar)
     props, glows, markers = [], [], []
     for i, build in enumerate(builders):
         obj, glow_parts, marks = build(m)

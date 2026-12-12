@@ -9,5 +9,7 @@ export const PROP_IDS = [
   'calendar',
   'bed',
   'binder',
+  'skillet',
+  'rocker',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];

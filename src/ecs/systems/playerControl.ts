@@ -1,4 +1,8 @@
 import type { ClearingWorld } from '../components';
+import { standUp } from '../interior';
+
+/** A push on the thumbstick (or WASD) this firm gets the player up out of a chair. */
+const STAND_INTENT = 0.35;
 
 /** Turns the view's world-space move intent into the player's desired velocity. */
 export function playerControlSystem(world: ClearingWorld): void {
@@ -6,6 +10,13 @@ export function playerControlSystem(world: ClearingWorld): void {
   for (const e of world.query('player', 'mover')) {
     const m = world.get(e, 'mover');
     if (!m) continue;
+    if (world.has(e, 'seated')) {
+      if (Math.hypot(intent.x, intent.z) < STAND_INTENT) {
+        m.wantX = m.wantZ = 0;
+        continue;
+      }
+      standUp(world, e); // moving is how you get up; then walk on this same step
+    }
     m.wantX = intent.x * m.maxSpeed;
     m.wantZ = intent.z * m.maxSpeed;
   }

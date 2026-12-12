@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   PointLight,
+  Quaternion,
   Shape,
   ShapeGeometry,
   Vector3,
@@ -23,6 +24,7 @@ import {
   INTERIOR_LAMP,
   KNEE_X,
   LANTERN,
+  PROPS,
   RIDGE_Y,
 } from '../../systems/layout';
 
@@ -35,6 +37,8 @@ const GLOW = '#ffb45e';
 const DOOR_SWING = 2.85;
 /** Door hinge, cabin-local (left jamb, middle of the wall). */
 const HINGE = { x: -0.58, z: 3.44 };
+/** The rocking chair's side-to-side axis (it rocks about this, through its origin). */
+const ROCK_AXIS = new Vector3(Math.cos(PROPS.rocker.rotation), 0, -Math.sin(PROPS.rocker.rotation));
 
 export interface Cabin {
   /** Which cabin is showing: the procedural greybox, or the baked Blender model. */
@@ -43,11 +47,44 @@ export interface Cabin {
   readonly chimneyTop: Vector3;
   /** Resolves once cabin.glb has replaced the greybox (or failed / is absent). */
   readonly ready: Promise<void>;
+  /** The porch rocking chair (a tap target; it rocks while someone sits in it). */
+  readonly rocker: Object3D | undefined;
   /**
    * @param doorOpen 0 (shut) – 1 (open): the door eases toward it.
    * @param indoors 0 (player outside) – 1 (inside): the room lamp brightens.
+   * @param rock the rocking chair's tilt, radians (+ leans back).
+   * @param glow highlight on the rocking chair (0 – about 0.4).
    */
-  update(time: number, dt: number, doorOpen: number, indoors: number): void;
+  update(
+    time: number,
+    dt: number,
+    doorOpen: number,
+    indoors: number,
+    rock?: number,
+    glow?: number,
+  ): void;
+}
+
+/** A simple rocking chair for the greybox (the Blender one replaces it). */
+function greyboxChair(m: Material): Group {
+  const chair = new Group();
+  chair.name = 'RockingChair';
+  const part = (w: number, h: number, d: number, x: number, y: number, z: number): Mesh => {
+    const mesh = new Mesh(new BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    chair.add(mesh);
+    return mesh;
+  };
+  for (const x of [-0.25, 0.25]) {
+    part(0.05, 0.05, 0.84, x, 0.03, 0); // rockers
+    part(0.045, 0.43, 0.045, x, 0.25, 0.2);
+    part(0.045, 0.43, 0.045, x, 0.25, -0.2);
+    part(0.06, 0.04, 0.5, x, 0.67, 0.02); // arms
+  }
+  part(0.52, 0.05, 0.48, 0, 0.45, 0); // seat
+  part(0.56, 0.7, 0.05, 0, 0.82, -0.3).rotation.x = -0.18; // back
+  return chair;
 }
 
 /**
@@ -159,6 +196,11 @@ function greybox(): Group {
     LANTERN.z - CABIN.z - 0.2,
   );
 
+  const chair = greyboxChair(mat('#a3402c', 0.7));
+  chair.position.set(PROPS.rocker.x - CABIN.x, FLOOR, PROPS.rocker.z - CABIN.z);
+  chair.rotation.y = PROPS.rocker.rotation;
+  g.add(chair);
+
   return g; // freed with disposeObject() when the baked model arrives
 }
 
@@ -186,6 +228,25 @@ export function addCabin(scene: Scene): Cabin {
   scene.add(current);
   let door = current.getObjectByName('Door');
   let swing = 0;
+  let rocker = current.getObjectByName('RockingChair');
+  /** The chair at rest, and its own material (so it can glow when in reach). */
+  let rest = rocker?.quaternion.clone() ?? new Quaternion();
+  let rockerMats: MeshStandardMaterial[] = [];
+  const rockQ = new Quaternion();
+  const glowColor = new Color('#ffb347');
+  const black = new Color('#000000');
+  const ownMaterials = (obj: Object3D | undefined): MeshStandardMaterial[] => {
+    const mats: MeshStandardMaterial[] = [];
+    obj?.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      const own = (mesh.material as MeshStandardMaterial).clone();
+      mesh.material = own;
+      mats.push(own);
+    });
+    return mats;
+  };
+  rockerMats = ownMaterials(rocker);
 
   const chimneyTop = new Vector3(CHIMNEY_TOP.x, CHIMNEY_TOP.y, CHIMNEY_TOP.z);
   const lantern = new PointLight('#ffb35c', 5, 10, 2);
@@ -200,7 +261,10 @@ export function addCabin(scene: Scene): Cabin {
     source: 'greybox' as Cabin['source'],
     chimneyTop,
     ready: Promise.resolve(),
-    update(time: number, dt: number, doorOpen: number, indoors: number) {
+    get rocker() {
+      return rocker;
+    },
+    update(time: number, dt: number, doorOpen: number, indoors: number, rock = 0, glow = 0) {
       // Soft candle-like flicker.
       const flicker = Math.sin(time * 13.1) * 0.35 + Math.sin(time * 7.7 + 1.3) * 0.25;
       lantern.intensity = 5 + flicker;
@@ -208,6 +272,9 @@ export function addCabin(scene: Scene): Cabin {
       // The door eases open as someone walks up, and swings shut behind them.
       swing += (doorOpen - swing) * (1 - Math.exp(-(doorOpen > swing ? 3.2 : 2.2) * dt));
       if (door) door.rotation.y = swing * DOOR_SWING;
+      if (rocker)
+        rocker.quaternion.copy(rest).premultiply(rockQ.setFromAxisAngle(ROCK_AXIS, -rock));
+      for (const mat of rockerMats) mat.emissive.copy(black).lerp(glowColor, glow);
     },
   };
 
@@ -223,6 +290,12 @@ export function addCabin(scene: Scene): Cabin {
     disposeObject(current);
     current = model;
     door = model.getObjectByName('Door');
+    const chair = model.getObjectByName('RockingChair');
+    if (chair) {
+      rocker = chair;
+      rest = chair.quaternion.clone();
+      rockerMats = ownMaterials(chair);
+    }
     cabin.source = 'glb';
   });
 

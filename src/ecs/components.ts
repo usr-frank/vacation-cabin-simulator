@@ -4,6 +4,7 @@
 import type { CharacterConfig } from '../systems/character';
 import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
+import { freshDay, type DailyChores } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import { EcsWorld, type Entity } from './world';
 
@@ -65,7 +66,9 @@ export type InteractAction =
   /** Turn in for the night: the next day starts. */
   | { type: 'rest' }
   /** Open the Welcome Binder (the new-player guide). */
-  | { type: 'binder' };
+  | { type: 'binder' }
+  /** Sit down in the porch rocking chair. */
+  | { type: 'sit' };
 
 /** Something the player can tap when within `reach` metres (measured to its Transform). */
 export interface Interactable {
@@ -96,6 +99,26 @@ export interface Hearth {
 export interface Brewer {
   /** Seconds of steam left after the last brew. */
   steam: number;
+}
+
+/** The cast-iron skillet on the stovetop. */
+export interface Skillet {
+  /** Seconds of sizzle (and steam) left after cooking a meal. */
+  sizzle: number;
+}
+
+/** Sitting in the rocking chair: the body stays on the seat until the player moves. */
+export interface Seated {
+  /** The chair (a prop entity). */
+  seat: Entity;
+  /** Simulation time when they sat down (the sway eases in from there). */
+  since: number;
+}
+
+/** Taking a slow sip of today's coffee (the view raises a mug while it lasts). */
+export interface Sipping {
+  /** Seconds left. */
+  left: number;
 }
 
 /** Pine needles and dust on the floorboards, 0–1 (mirrors the save). */
@@ -146,6 +169,9 @@ export interface Components {
   hearth: Hearth;
   brewer: Brewer;
   dust: Dust;
+  skillet: Skillet;
+  seated: Seated;
+  sipping: Sipping;
 }
 
 export interface Resources {
@@ -165,13 +191,17 @@ export interface Resources {
   day: number;
   /** Split logs stacked at the woodpile (mirrors the save). */
   firewood: number;
+  /** Today's chores and rituals so far (mirrors the save; resets each morning). */
+  today: DailyChores;
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
 
 export type GameEvent =
   | { type: 'greet'; npc: Entity; name: string; line: string; reason: GreetReason }
-  | { type: 'npc-arrived'; npc: Entity; stop: NpcStopId };
+  | { type: 'npc-arrived'; npc: Entity; stop: NpcStopId }
+  /** The player got up from the rocking chair. */
+  | { type: 'stood'; player: Entity };
 
 export type ClearingWorld = EcsWorld<Components, Resources, GameEvent>;
 
@@ -205,6 +235,7 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     rand: seededRandom(1),
     day: 1,
     firewood: 0,
+    today: freshDay(),
     ...res,
   });
 }

@@ -11,6 +11,8 @@ import {
   INTERIOR,
   PLAYER_START,
   PROPS,
+  ROCKER_SEAT,
+  ROCKER_STAND,
   WOODPILE,
 } from '../systems/layout';
 import { createInitialState } from '../systems/state';
@@ -26,7 +28,22 @@ import type { BoxCollider, GameEvent, Transform } from './components';
 import { STOPS, stopPoint } from './npcRoutes';
 import { CLEARING_SYSTEMS } from './systems';
 import { interact } from './systems/interaction';
-import { fireHeat, startBrew, syncHousehold } from './interior';
+import {
+  canSip,
+  chairTilt,
+  fireHeat,
+  isSeated,
+  ROCK_ANGLE,
+  rockAngle,
+  SIP_TIME,
+  sitDown,
+  SIZZLE,
+  sizzleLeft,
+  startBrew,
+  startCooking,
+  startSip,
+  syncHousehold,
+} from './interior';
 import { GREET_RADIUS, react } from './systems/npcLoop';
 import { SystemRunner, type Entity } from './world';
 
@@ -151,7 +168,7 @@ describe('woodpile interaction', () => {
       label: 'woodpile',
       action: 'chore',
     });
-    teleport(s.c.world, s.c.player, WOODPILE.x - 1.6, WOODPILE.z + 1.6);
+    teleport(s.c.world, s.c.player, WOODPILE.x + 0.4, WOODPILE.z + 1.6);
     s.run(0.1);
     expect(s.c.world.res.focus).toBe(s.c.woodpile);
     expect(interact(s.c.world, s.c.woodpile)).toEqual({ type: 'chore', chore: 'stack-firewood' });
@@ -321,11 +338,11 @@ describe('companion greetings', () => {
 describe('cabin interior', () => {
   const inside = (s: Sim, x: number, z: number) => teleport(s.c.world, s.c.player, x, z);
 
-  it('spawns every prop indoors except the woodpile', () => {
+  it('spawns every prop indoors except the woodpile and the porch rocker', () => {
     const s = sim();
     for (const [id, e] of Object.entries(s.c.props)) {
       const t = s.pos(e);
-      expect(insideCabin(t.x, t.z), id).toBe(id !== 'woodpile');
+      expect(insideCabin(t.x, t.z), id).toBe(id !== 'woodpile' && id !== 'rocker');
     }
   });
 
@@ -424,5 +441,110 @@ describe('companion reactions', () => {
     teleport(s.c.world, s.c.player, CABIN.x + 3.5, PROPS.stove.z + 0.4); // outside the wall
     s.run(1);
     expect(s.events.some((e) => e.type === 'greet' && e.npc === npc)).toBe(false);
+  });
+});
+
+describe('skillet, rocking chair and a slow sip', () => {
+  const litState = () => {
+    let state = { ...createInitialState(), cabin: { condition: 35, firewood: 3 } };
+    state = performChore(state, 'tend-stove').state;
+    return performChore(state, 'tend-stove').state;
+  };
+
+  it('maps the skillet to cooking and the rocker to sitting', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, PROPS.stove.x - 1.0, PROPS.stove.z);
+    expect(interact(s.c.world, s.c.props.skillet)).toEqual({ type: 'chore', chore: 'cook-meal' });
+    teleport(s.c.world, s.c.player, ROCKER_STAND.x, ROCKER_STAND.z + 0.4);
+    expect(interact(s.c.world, s.c.props.rocker)).toEqual({ type: 'sit', seat: s.c.props.rocker });
+  });
+
+  it('the skillet only takes the highlight once the fire is lit, until supper', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, PROPS.skillet.x - 0.9, PROPS.skillet.z);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.stove);
+    const lit = litState();
+    syncHousehold(s.c.world, lit.interior, lit.day, lit.cabin.firewood);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.skillet);
+    const fed = performChore(lit, 'cook-meal').state;
+    syncHousehold(s.c.world, fed.interior, fed.day, fed.cabin.firewood);
+    s.run(0.1);
+    expect(s.c.world.res.focus).toBe(s.c.props.stove);
+  });
+
+  it('a meal sizzles for a while, then goes quiet', () => {
+    const s = sim();
+    startCooking(s.c.world);
+    expect(sizzleLeft(s.c.world)).toBe(SIZZLE);
+    s.run(SIZZLE + 0.5);
+    expect(sizzleLeft(s.c.world)).toBe(0);
+  });
+
+  it('sits in the rocker, stays put while rocking, and stands up on a push', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, ROCKER_STAND.x, ROCKER_STAND.z);
+    sitDown(s.c.world, s.c.player, s.c.props.rocker);
+    s.run(4);
+    const seated = s.pos(s.c.player);
+    expect(isSeated(s.c.world, s.c.player)).toBe(true);
+    expect(seated.x).toBeCloseTo(ROCKER_SEAT.x);
+    expect(seated.z).toBeCloseTo(ROCKER_SEAT.z);
+    expect(seated.y).toBeCloseTo(FLOOR, 2);
+    expect(Math.abs(chairTilt(s.c.world))).toBeGreaterThan(0);
+    expect(Math.abs(chairTilt(s.c.world))).toBeLessThanOrEqual(ROCK_ANGLE);
+    // A brush of the thumbstick isn't enough; a real push gets up.
+    s.c.world.res.intent.x = 0.2;
+    s.run(0.5);
+    expect(isSeated(s.c.world, s.c.player)).toBe(true);
+    s.c.world.res.intent.x = -1; // along the porch, toward the steps
+    s.run(0.1);
+    expect(isSeated(s.c.world, s.c.player)).toBe(false);
+    expect(s.events.some((e) => e.type === 'stood')).toBe(true);
+    expect(chairTilt(s.c.world)).toBe(0);
+    s.run(1);
+    expect(s.pos(s.c.player).x).toBeLessThan(ROCKER_STAND.x - 1);
+  });
+
+  it('the rock eases in gently and never jolts', () => {
+    expect(rockAngle(0)).toBe(0);
+    expect(Math.abs(rockAngle(0.1))).toBeLessThan(0.002);
+    let max = 0;
+    for (let t = 0; t < 20; t += 0.05) max = Math.max(max, Math.abs(rockAngle(t)));
+    expect(max).toBeLessThanOrEqual(ROCK_ANGLE);
+    expect(max).toBeGreaterThan(ROCK_ANGLE * 0.9);
+  });
+
+  it('a companion walking by steps around someone sitting', () => {
+    const s = sim();
+    sitDown(s.c.world, s.c.player, s.c.props.rocker);
+    const npc = spawnCompanion(s.c.world, friend, 'porch_view');
+    teleport(s.c.world, npc, ROCKER_SEAT.x + 0.1, ROCKER_SEAT.z);
+    s.run(0.2);
+    expect(s.pos(s.c.player).x).toBeCloseTo(ROCKER_SEAT.x);
+    expect(isSeated(s.c.world, s.c.player)).toBe(true);
+  });
+
+  it('offers a sip only with fresh coffee, on the porch or by the stove', () => {
+    const s = sim();
+    const brewed = performChore(createInitialState(), 'brew-coffee').state;
+    teleport(s.c.world, s.c.player, ROCKER_STAND.x, ROCKER_STAND.z);
+    expect(canSip(s.c.world, s.c.player)).toBe(false); // nothing brewed yet
+    syncHousehold(s.c.world, brewed.interior, brewed.day);
+    expect(s.c.world.res.today.brewed).toBe(1);
+    expect(canSip(s.c.world, s.c.player)).toBe(true); // on the porch
+    teleport(s.c.world, s.c.player, PROPS.stove.x - 1.2, PROPS.stove.z);
+    expect(canSip(s.c.world, s.c.player)).toBe(true); // by the stove
+    teleport(s.c.world, s.c.player, PLAYER_START.x, PLAYER_START.z);
+    expect(canSip(s.c.world, s.c.player)).toBe(false); // out in the clearing
+    teleport(s.c.world, s.c.player, CABIN.x, CABIN.z + 5);
+    startSip(s.c.world, s.c.player);
+    expect(canSip(s.c.world, s.c.player)).toBe(false); // already sipping
+    s.run(SIP_TIME + 0.2);
+    expect(s.c.world.has(s.c.player, 'sipping')).toBe(false);
+    const sipped = performChore(brewed, 'sip-coffee').state;
+    syncHousehold(s.c.world, sipped.interior, sipped.day);
+    expect(canSip(s.c.world, s.c.player)).toBe(false); // savoured today
   });
 });

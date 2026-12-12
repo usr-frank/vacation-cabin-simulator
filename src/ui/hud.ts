@@ -27,6 +27,8 @@ export const ui = {
   nudge: byId<HTMLElement>('nudge'),
   nudgeText: byId<HTMLParagraphElement>('nudge-text'),
   nudgeClose: byId<HTMLButtonElement>('nudge-close'),
+  pillSip: byId<HTMLButtonElement>('pill-sip'),
+  pillStand: byId<HTMLButtonElement>('pill-stand'),
 };
 
 export type MenuAction = 'binder' | 'edit' | 'new' | 'export' | 'import' | 'close';

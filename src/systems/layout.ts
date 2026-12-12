@@ -77,6 +77,23 @@ export const PROPS = {
   calendar: at(1.45, -3.36, 0), // on the back wall above the dresser
   bed: at(-1.42, -2.88, 0), // built into cabin.glb
   binder: at(-2.02, -0.5, Math.PI / 2), // the Welcome Binder, on the near end of the counter
+  // Cast-iron skillet on the stovetop's front plate (stove-local SKILLET in the Blender script).
+  skillet: at(1.77, -1.1, -Math.PI / 2),
+  // The porch rocking chair (its own node in cabin.glb), angled toward the clearing.
+  rocker: at(2.05, 4.55, -0.45),
+} as const;
+/** Height of the skillet's rim above the floorboards (the stovetop is at 0.735). */
+export const SKILLET_TOP = 0.78;
+/** Sitting in the rocker: where the hips go (a touch back from the seat's centre). */
+export const ROCKER_SEAT = {
+  x: PROPS.rocker.x - Math.sin(PROPS.rocker.rotation) * 0.06,
+  z: PROPS.rocker.z - Math.cos(PROPS.rocker.rotation) * 0.06,
+  heading: PROPS.rocker.rotation,
+} as const;
+/** Standing up from the rocker: a step in front of it, clear of its footprint. */
+export const ROCKER_STAND = {
+  x: PROPS.rocker.x + Math.sin(PROPS.rocker.rotation) * 0.78,
+  z: PROPS.rocker.z + Math.cos(PROPS.rocker.rotation) * 0.78,
 } as const;
 /** Height of the coffee counter top (the binder lies on it). */
 export const COUNTER_TOP = 0.91;
@@ -122,6 +139,26 @@ export const CABIN_BOUNDS = {
   min: { x: CABIN.x - 3.8, y: 0, z: CABIN.z - HALF_D - 0.6 },
   max: { x: CABIN.x + 3.8, y: RIDGE_Y + 0.4, z: CABIN.z + HALF_D + 0.05 }, // porch stays open
 };
+
+/** True when (x, z) is on the covered front porch (deck and steps). */
+export function onPorch(x: number, z: number): boolean {
+  const dx = Math.abs(x - CABIN.x);
+  return (
+    (dx < HALF_W + 0.2 && z >= CABIN.z + HALF_D && z <= PORCH_FRONT_Z) ||
+    (dx < STEPS_HALF_W + 0.3 && z > PORCH_FRONT_Z && z < STEPS_FRONT_Z + 0.15)
+  );
+}
+
+/** Within this of the stove counts as "by the stove" (for a slow sip of coffee). */
+const BY_STOVE = 2.3;
+
+/** Where a mug of coffee tastes best: out on the porch, or warm by the woodstove. */
+export function sipSpot(x: number, z: number): 'porch' | 'stove' | null {
+  if (onPorch(x, z)) return 'porch';
+  if (insideCabin(x, z) && Math.hypot(x - PROPS.stove.x, z - PROPS.stove.z) < BY_STOVE)
+    return 'stove';
+  return null;
+}
 
 /** True when (x, z) is inside the cabin room (past the doorway). */
 export function insideCabin(x: number, z: number): boolean {

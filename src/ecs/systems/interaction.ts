@@ -21,12 +21,24 @@ export function besidePlayer(world: ClearingWorld, e: Entity): boolean {
   return insideCabin(p.x, p.z) === insideCabin(t.x, t.z);
 }
 
+/**
+ * The skillet sits right on the stove, so it only takes the highlight when it is the
+ * next cozy thing to do: the fire is lit and supper hasn't been cooked today.
+ */
+function invites(world: ClearingWorld, e: Entity): boolean {
+  if (world.get(e, 'prop')?.id !== 'skillet') return true;
+  let lit = false;
+  for (const [, h] of world.each('hearth')) lit = h.lit;
+  return lit && !world.res.today.ate;
+}
+
 /** Tracks the nearest interactable within reach of the player (for highlighting). */
 export function interactionSystem(world: ClearingWorld): void {
   let best: Entity | null = null;
   let bestDist = Infinity;
   for (const e of world.query('interactable', 'transform')) {
     if (!besidePlayer(world, e)) continue; // nothing through the cabin walls
+    if (!invites(world, e)) continue;
     const reach = world.get(e, 'interactable')?.reach ?? 0;
     const d = distanceToPlayer(world, e);
     if (d <= reach && d < bestDist) {
@@ -44,6 +56,7 @@ export type InteractOutcome =
   | { type: 'calendar' }
   | { type: 'rest' }
   | { type: 'binder' }
+  | { type: 'sit'; seat: Entity }
   | { type: 'none' };
 
 /** The player tapped `target`. Pure rules; the app applies chores to the save state. */
@@ -64,5 +77,7 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'rest' };
     case 'binder':
       return { type: 'binder' };
+    case 'sit':
+      return { type: 'sit', seat: target };
   }
 }

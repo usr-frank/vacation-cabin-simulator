@@ -68,6 +68,17 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
     'Slow pour-over. Nothing better.',
   ],
   swept: ['Look at those floorboards shine!', 'Tidy cabin, tidy mind.'],
+  meal: [
+    'Something smells wonderful. Is there enough for two?',
+    'Cast iron and a woodstove. That’s proper cooking.',
+    'Crispy potatoes! You know the way to my heart.',
+  ],
+  sip: ['That looks like a good mug. Take your time.', 'Coffee and quiet. My favourite pair.'],
+  rocking: [
+    'Rock away. The pines aren’t going anywhere.',
+    'That old chair suits you.',
+    'Listen to it creak. Sounds like it’s happy to see you.',
+  ],
   'warm-arrival': [
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',

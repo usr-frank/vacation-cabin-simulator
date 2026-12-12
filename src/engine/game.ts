@@ -1,15 +1,40 @@
-import { Box3, PerspectiveCamera, Ray, Vector3 } from 'three/webgpu';
+import {
+  Box3,
+  BoxGeometry,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Ray,
+  Vector3,
+} from 'three/webgpu';
 import type { AmbientMix } from '../audio/ambient';
 import { pickTarget, type PickTarget } from '../controls/interact';
 import type { InputController } from '../controls/input';
 import type { Clearing } from '../ecs/clearing';
 import type { ClearingWorld } from '../ecs/components';
-import { dustLevel, fireHeat, PROP_HEIGHT, steamLeft } from '../ecs/interior';
+import {
+  chairTilt,
+  dustLevel,
+  fireHeat,
+  PROP_HEIGHT,
+  sizzleLeft,
+  steamLeft,
+} from '../ecs/interior';
 import { angleDiff } from '../ecs/math';
 import { besidePlayer } from '../ecs/systems/interaction';
 import type { Entity, SystemRunner } from '../ecs/world';
 import type { CharacterConfig } from '../systems/character';
-import { ceilingAt, DOOR, FLOOR, insideCabin, INTERIOR, PROPS } from '../systems/layout';
+import {
+  ceilingAt,
+  DOOR,
+  FLOOR,
+  insideCabin,
+  INTERIOR,
+  PROPS,
+  ROCKER_SEAT,
+} from '../systems/layout';
 import { CharacterMount, type CharacterRig } from './character/build';
 import type { View } from './view';
 import type { World } from './world';
@@ -34,6 +59,16 @@ const ROOM_CLOSE = 0.8;
 const ROOM_NEAREST = 0.2;
 /** Anyone this close to the doorway swings the door open. */
 const DOOR_RADIUS = 2.0;
+/**
+ * Sitting in the porch rocker, the camera eases out to a wide, low three-quarter view
+ * from the porch's open side: the player rocking, with the woodpile and pines beyond.
+ */
+const SEAT_YAW = ROCKER_SEAT.heading + Math.PI + 2.2;
+const SEAT_PITCH = 0.16;
+const SEAT_DISTANCE = 4.6;
+const SEAT_HEIGHT = 0.85;
+/** Seconds the camera takes to settle after sitting down (then dragging looks around). */
+const SEAT_EASE = 2.6;
 
 interface CharacterView {
   mount: CharacterMount;
@@ -67,6 +102,13 @@ export class GameView implements View {
   private indoors = false;
   private indoorBlend = 0;
   private snapCamera = true;
+  /** Follow distance and look-at height outdoors (eased when sitting down or getting up). */
+  private camDistance = CAM_DISTANCE;
+  private camHeight = CAM_HEIGHT;
+  private seated = false;
+  private seatEase = 0;
+  /** A mug for the player's hand while they sip (made once, shown when sipping). */
+  private readonly mug = makeMug();
   /** Called when the player steps in or out of the cabin (the UI plays a soft fade). */
   onRoomChange: ((indoors: boolean) => void) | undefined;
 
@@ -180,14 +222,20 @@ export class GameView implements View {
     this.alpha = this.runner.advance(dt);
 
     this.syncViews();
+    const tilt = chairTilt(this.ecs);
     for (const [e, view] of this.views) {
       const rig = view.mount.current;
       if (!rig) continue;
-      this.place(e, rig);
-      view.mount.update(dt, this.ecs.get(e, 'mover')?.speed ?? 0);
+      this.place(e, rig, tilt);
+      view.mount.update(dt, this.ecs.get(e, 'mover')?.speed ?? 0, {
+        sit: this.ecs.has(e, 'seated'),
+        sip: this.ecs.has(e, 'sipping'),
+      });
     }
+    this.holdMug();
 
     this.updateRoom(dt);
+    this.updateSeat(input.look.x !== 0 || input.look.y !== 0, dt);
     this.updateCamera(dt);
     const focus = this.ecs.res.focus;
     this.world.update(this.focus, this.ecs.res.time, dt, {
@@ -198,7 +246,34 @@ export class GameView implements View {
       dust: dustLevel(this.ecs),
       indoors: this.indoorBlend,
       doorOpen: this.doorWanted() ? 1 : 0,
+      sizzle: sizzleLeft(this.ecs),
+      rock: tilt,
     });
+  }
+
+  /** Puts the mug in the player's hand while it is raised, and takes it away after. */
+  private holdMug(): void {
+    const rig = this.characterRig;
+    const show = rig !== undefined && rig.sipAmount > 0.12;
+    if (show && this.mug.parent !== rig.hand) rig.hand.add(this.mug);
+    else if (!show && this.mug.parent) this.mug.removeFromParent();
+  }
+
+  /** Sitting down eases the camera out to the porch view; getting up eases it back. */
+  private updateSeat(looking: boolean, dt: number): void {
+    const seated = this.ecs.has(this.clearing.player, 'seated');
+    if (seated !== this.seated) {
+      this.seated = seated;
+      this.seatEase = seated ? SEAT_EASE : 0;
+    }
+    const k = 1 - Math.exp(-2.2 * dt);
+    if (this.seatEase > 0) {
+      this.seatEase = looking ? 0 : this.seatEase - dt; // a drag takes over the camera
+      this.camYaw += angleDiff(this.camYaw, SEAT_YAW) * k;
+      this.camPitch += (SEAT_PITCH - this.camPitch) * k;
+    }
+    this.camDistance += ((seated ? SEAT_DISTANCE : CAM_DISTANCE) - this.camDistance) * k;
+    this.camHeight += ((seated ? SEAT_HEIGHT : CAM_HEIGHT) - this.camHeight) * k;
   }
 
   /** In or out of the cabin, with a little hysteresis at the threshold. */
@@ -218,14 +293,20 @@ export class GameView implements View {
     this.indoorBlend += ((now ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
   }
 
-  /** How loud the fire and wind should be, from the fire's heat and where the player is. */
+  /** The ambient mix: fire, wind, the skillet and the rocking chair, from where the player is. */
   ambientMix(): AmbientMix {
     const p = this.ecs.get(this.clearing.player, 'transform');
     const d = p ? Math.hypot(p.x - PROPS.stove.x, p.z - PROPS.stove.z) : Infinity;
     const near = Math.min(1, Math.max(0, (9 - d) / 7.5));
+    const pan = p ? Math.hypot(p.x - PROPS.skillet.x, p.z - PROPS.skillet.z) : Infinity;
     return {
       fire: fireHeat(this.ecs) * near * (0.2 + 0.8 * this.indoorBlend),
       indoors: this.indoorBlend,
+      sizzle:
+        Math.min(1, sizzleLeft(this.ecs) / 3) *
+        Math.min(1, Math.max(0, (7 - pan) / 5)) *
+        (0.15 + 0.85 * this.indoorBlend),
+      rock: chairTilt(this.ecs),
     };
   }
 
@@ -283,17 +364,20 @@ export class GameView implements View {
     );
   }
 
-  private place(e: Entity, rig: CharacterRig): void {
+  private place(e: Entity, rig: CharacterRig, tilt = 0): void {
     const t = this.ecs.get(e, 'transform');
     if (!t) return;
     this.lerped(e, rig.root.position);
+    // Heading first, then the chair's rock about the hips' side-to-side axis (+ = back).
+    rig.root.rotation.order = 'YXZ';
     rig.root.rotation.y = t.prevHeading + angleDiff(t.prevHeading, t.heading) * this.alpha;
+    rig.root.rotation.x = this.ecs.has(e, 'seated') ? -tilt : 0;
   }
 
   private updateCamera(dt: number): void {
     // Smoothly follow the player (snapping when stepping through the door).
     this.lerped(this.clearing.player, this.tmp);
-    this.tmp.y += CAM_HEIGHT;
+    this.tmp.y += this.indoors ? CAM_HEIGHT : this.camHeight;
     if (this.snapCamera) this.focus.copy(this.tmp);
     else this.focus.lerp(this.tmp, 1 - Math.exp(-10 * dt));
     this.snapCamera = false;
@@ -316,7 +400,7 @@ export class GameView implements View {
       close = distance < (this.closeUp ? ROOM_CLOSE + 0.15 : ROOM_CLOSE);
     } else {
       // Pull the camera in front of walls (e.g. the cabin) instead of clipping through.
-      let distance = CAM_DISTANCE;
+      let distance = this.camDistance;
       this.ray.set(this.focus, dir);
       for (const box of this.world.cameraBlockers) {
         if (this.ray.intersectBox(box, this.hit)) {
@@ -352,4 +436,18 @@ export class GameView implements View {
     while (t + 0.05 <= ROOM_DISTANCE && fits(t + 0.05)) t += 0.05;
     return t;
   }
+}
+
+/** A small enamel camp mug, upright when raised to the lips (in the forearm's frame). */
+function makeMug(): Group {
+  const g = new Group();
+  g.name = 'HeldMug';
+  const enamel = new MeshStandardMaterial({ color: '#3d6a8a', roughness: 0.4 });
+  const cup = new Mesh(new CylinderGeometry(0.042, 0.038, 0.085, 12), enamel);
+  const handle = new Mesh(new BoxGeometry(0.012, 0.05, 0.028), enamel);
+  handle.position.set(0.05, 0, 0);
+  g.add(cup, handle);
+  g.position.set(0, -0.27, 0.05);
+  g.rotation.x = 2.45;
+  return g;
 }

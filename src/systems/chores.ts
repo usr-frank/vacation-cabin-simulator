@@ -3,20 +3,33 @@
 import {
   brewCoffee,
   calendarPage,
+  cookMeal,
+  dayRecap,
   markLit,
   overnight,
+  sipCoffee,
+  sitRockingChair,
   sweep,
   tearCalendar,
   tendStove,
   type InteriorState,
+  type MealOutcome,
+  type SipOutcome,
   type StoveOutcome,
 } from './interior';
 import type { GameState } from './state';
 
-export type ChoreId = 'stack-firewood' | 'tend-stove' | 'brew-coffee' | 'sweep-floor';
+export type ChoreId =
+  | 'stack-firewood'
+  | 'tend-stove'
+  | 'brew-coffee'
+  | 'sweep-floor'
+  | 'cook-meal'
+  | 'sip-coffee'
+  | 'sit-rocker';
 
 /** Something the rest of the cabin (the companion, sounds) may react to. */
-export type ChoreEffect = 'fire-lit' | 'stoked' | 'coffee' | 'swept';
+export type ChoreEffect = 'fire-lit' | 'stoked' | 'coffee' | 'swept' | 'meal' | 'sip' | 'rocking';
 
 export interface ChoreResult {
   state: GameState;
@@ -42,6 +55,19 @@ const COFFEE_COPY: readonly string[] = [
   'Another pour-over. Steam curls off the mug.',
   'One more cup. It is that kind of day.',
 ];
+
+const MEAL_COPY: Record<MealOutcome, string> = {
+  cooked:
+    'The skillet hisses. Potatoes, onions and an egg, crisped in cast iron. You eat it warm by the stove.',
+  'cold-stove': 'The skillet wants a hot stove. Light the woodstove first, then cook.',
+  full: 'You have eaten well today. The skillet can rest until tomorrow.',
+};
+
+const SIP_COPY: Record<SipOutcome, string> = {
+  sipped: 'You wrap both hands round the mug and sip slowly. Nowhere to be.',
+  'no-coffee': 'The mug is empty. Brew a pour-over at the counter first.',
+  savoured: 'You already took your time over a cup today. Another one is always welcome.',
+};
 
 function withInterior(state: GameState, interior: InteriorState): GameState {
   return { ...state, interior };
@@ -92,11 +118,40 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
         effect: 'swept',
       };
     }
+    case 'cook-meal': {
+      const r = cookMeal(state.interior);
+      const result: ChoreResult = {
+        state: r.outcome === 'cooked' ? withInterior(state, r.interior) : state,
+        message: MEAL_COPY[r.outcome],
+        paper: r.outcome === 'cooked',
+      };
+      if (r.outcome === 'cooked') result.effect = 'meal';
+      return result;
+    }
+    case 'sip-coffee': {
+      const r = sipCoffee(state.interior);
+      const result: ChoreResult = {
+        state: r.outcome === 'sipped' ? withInterior(state, r.interior) : state,
+        message: SIP_COPY[r.outcome],
+        paper: r.outcome === 'sipped',
+      };
+      if (r.outcome === 'sipped') result.effect = 'sip';
+      return result;
+    }
+    case 'sit-rocker': {
+      const interior = sitRockingChair(state.interior);
+      return {
+        state: interior === state.interior ? state : withInterior(state, interior),
+        message: 'You ease into the rocking chair. It creaks, then settles into a slow sway.',
+        effect: 'rocking',
+      };
+    }
   }
 }
 
 /** Turn in for the night: the fire burns down, dust settles, and a new day begins. */
-export function restUntilMorning(state: GameState): ChoreResult {
+export function restUntilMorning(state: GameState): ChoreResult & { recap: string[] } {
+  const recap = dayRecap(state.interior.today);
   const day = state.day + 1;
   const page = calendarPage(day);
   const season = page.dayOfSeason === 1 ? ` ${capitalize(page.season)} is here.` : '';
@@ -104,6 +159,7 @@ export function restUntilMorning(state: GameState): ChoreResult {
     state: { ...state, day, interior: overnight(state.interior) },
     message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season}`,
     paper: true,
+    recap,
   };
 }
 

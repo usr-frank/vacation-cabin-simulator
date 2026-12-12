@@ -5,7 +5,7 @@ import {
   swatchColor,
   type CharacterConfig,
 } from '../../systems/character';
-import { CharacterAnimator } from './animate';
+import { CharacterAnimator, type RigPose } from './animate';
 import {
   acquirePartSet,
   partSetsReady,
@@ -36,8 +36,12 @@ export interface CharacterRig {
   readonly triangles: number;
   /** Which slots use Blender parts (true) or procedural fallbacks (false). */
   readonly sources: Readonly<Record<'body' | 'hair' | 'outfit', 'glb' | 'procedural'>>;
+  /** The right forearm (a held mug attaches here; the hand is ~0.25 m down it). */
+  readonly hand: Object3D;
+  /** How far the right hand is raised to sip, 0–1 (for showing a mug in it). */
+  readonly sipAmount: number;
   /** @param speed horizontal speed in metres per second (0 = idle). */
-  update(dt: number, speed: number): void;
+  update(dt: number, speed: number, pose?: RigPose): void;
   dispose(): void;
 }
 
@@ -156,7 +160,11 @@ export function buildCharacter(config: CharacterConfig): CharacterRig {
     root: sk.root,
     triangles,
     sources,
-    update: (dt, speed) => animator.update(dt, speed),
+    hand: sk.sockets.foreR,
+    get sipAmount() {
+      return animator.sipAmount;
+    },
+    update: (dt, speed, pose) => animator.update(dt, speed, pose),
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -195,8 +203,8 @@ export class CharacterMount {
     }
   }
 
-  update(dt: number, speed: number): void {
-    this.rig?.update(dt, speed);
+  update(dt: number, speed: number, pose?: RigPose): void {
+    this.rig?.update(dt, speed, pose);
   }
 
   dispose(): void {

@@ -29,6 +29,8 @@ Conventions (keep in sync with src/systems/layout.ts):
     doorway in the front wall; the furniture matches FURNITURE in layout.ts
   * the door leaf is its own node, "Door", with its origin on the hinge
     (rotate it about +Y to swing it open, inwards)
+  * the porch rocking chair is its own node, "RockingChair", with its origin on the
+    deck under the seat (rock it about its own side-to-side axis)
   * exported marker empties: "Lantern", "ChimneyTop", "InteriorLamp"
   * glowing glass (windows, skylight, lamps) uses its own material, "WindowGlow"
 
@@ -519,6 +521,8 @@ WALL_T = 0.12  # gable wall thickness
 DOOR_HALF = 0.6  # doorway half-width
 DOOR_H = 2.1
 DOOR_HINGE = (-0.58, -HALF_D + 0.06, FLOOR)  # left jamb, inside the wall
+ROCKER_AT = (2.05, -4.55, FLOOR)  # porch rocking chair: deck point under the seat
+ROCKER_ROT = -0.45  # angled toward the clearing
 
 
 def roof_normal(side: int) -> tuple[float, float]:
@@ -550,7 +554,7 @@ def on_slope(name: str, mat, side: int, x: float, y: float, size, offset: float)
     return b
 
 
-def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bpy.types.Object]]:
+def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bpy.types.Object], list[bpy.types.Object]]:
     """Returns (atlas_objects, glass_objects, door_objects)."""
     solid: list[bpy.types.Object] = []
     glass: list[bpy.types.Object] = []
@@ -743,8 +747,7 @@ def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bp
     top = box("TopRail", mats["door"], (0, 0.35, seat_z + 0.74), (0.58, 0.04, 0.07), 0.008)
     top.rotation_euler = (-0.18, 0, 0)
     chair.append(top)
-    place(chair, (2.05, -4.55, FLOOR), rot_z=-0.45)
-    solid.extend(chair)
+    place(chair, ROCKER_AT, rot_z=ROCKER_ROT)
 
     # --- The room ---------------------------------------------------------------
     inner_d = HALF_D - WALL_T
@@ -800,7 +803,7 @@ def build(mats) -> tuple[list[bpy.types.Object], list[bpy.types.Object], list[bp
     glass.append(cone("LampChimney", mats["glow"], (tx, ty, FLOOR + 0.87), 0.06, 0.04, 0.22, 10))
     add(box("TableBook", mats["quilt"], (tx + 0.12, ty - 0.14, FLOOR + 0.635), (0.18, 0.13, 0.03), 0.004))
 
-    return solid, glass, door
+    return solid, glass, door, chair
 
 
 def add_marker(name: str, location) -> None:
@@ -995,6 +998,9 @@ def use_material(obj: bpy.types.Object, mat: bpy.types.Material) -> None:
 def set_origin(obj: bpy.types.Object, origin) -> None:
     """Moves the object's origin to `origin` (world space) without moving its mesh."""
     from mathutils import Matrix
+    # Bake the whole transform first: a joined object keeps its first part's location.
+    obj.data.transform(obj.matrix_world)
+    obj.matrix_world = Matrix.Identity(4)
     obj.data.transform(Matrix.Translation(-Vector(origin)))
     obj.location = Vector(origin)
 
@@ -1068,34 +1074,37 @@ def main() -> None:
         "glow": glow_material("WindowGlow"),
     }
 
-    solid, glass, door_parts = build(mats)
+    solid, glass, door_parts, chair_parts = build(mats)
     add_marker("Lantern", (-0.95, -HALF_D - 0.35, FLOOR + 1.95))
     add_marker("ChimneyTop", (HALF_W + 0.25, 1.0, 4.95))
     add_marker("InteriorLamp", (-2.05, -1.0, FLOOR + 0.95))
 
     cabin = join(solid, "Cabin")
     door = join(door_parts, "Door")
+    chair = join(chair_parts, "RockingChair")
     windows = join(glass, "WindowGlass")
     remove_ground_faces(cabin)
-    unwrap([cabin, door])
+    unwrap([cabin, door, chair])
 
-    color, normal = bake_atlas([cabin, door], args.size, args.samples)
+    color, normal = bake_atlas([cabin, door, chair], args.size, args.samples)
     final = atlas_material(color, normal)
     use_material(cabin, final)
     use_material(door, final)
+    use_material(chair, final)
     # Glass keeps only the emissive WindowGlow material (no UVs needed).
     use_material(windows, mats["glow"])
 
     for o in bpy.context.scene.objects:
-        o.select_set(o in (cabin, door, windows))
+        o.select_set(o in (cabin, door, chair, windows))
     bpy.context.view_layer.objects.active = cabin
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     set_origin(door, DOOR_HINGE)
+    set_origin(chair, ROCKER_AT)
     for name in list(bpy.data.materials.keys()):
         if name not in ("CabinAtlas", "WindowGlow"):
             bpy.data.materials.remove(bpy.data.materials[name])
 
-    print(f"· {triangles((cabin, door, windows))} triangles")
+    print(f"· {triangles((cabin, door, chair, windows))} triangles")
 
     if args.blend:
         color.pack()

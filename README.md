@@ -21,22 +21,26 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 7A, Welcome Binder + First-Day Guide.**
+> **Status: Milestone 7B, Eat, Drink & Unwind.**
 >
-> - A **Welcome Binder** waits on the coffee counter (and in the **☰** menu): four
->   short paper pages, _Getting around_, _Around the clearing_, _Inside the cabin_
->   and _Take your time_.
-> - New players get one gentle paper note at a time (stack firewood → step inside →
->   light the stove or open the binder). Each fades away once done, and **×** tucks
->   them away for good.
-> - The front door now swings wide against the wall, so it no longer fills the side
->   of the view as you step in.
-> - Saves are now version 5 and remember the guide.
+> - A **cast-iron skillet** sits on the woodstove. Once the fire is lit, tap it to
+>   cook a simple supper: it sizzles, steams and leaves a little paper note. On a
+>   cold stove it gently suggests lighting the fire first.
+> - The **porch rocking chair** is yours to sit in: tap it, settle into a slow
+>   rock with a soft creak while the camera eases out toward the pines. Move, or
+>   tap **Stand up**, to get up.
+> - Brewed a pour-over today? Out on the porch or warm by the stove, a **Sip your
+>   coffee** paper tag appears for a slow moment with the mug.
+> - **Turning in** now shows a short, warm recap of the day's rituals. Nothing is
+>   ever counted against you.
+> - Your companion notices a good supper, a mug of coffee and the rocking chair.
+> - Saves are now version 6 and remember today's rituals.
 >
-> **Earlier milestones:** an enterable cabin with a woodstove, pour-over coffee,
-> sweeping, a wall calendar and a bed (M6); a Blender-built A-frame cabin and
-> clearing; the character creator; a companion who strolls the clearing; an
-> entity-component architecture and versioned saves.
+> **Earlier milestones:** the Welcome Binder and first-day paper nudges (M7A); an
+> enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
+> and a bed (M6); a Blender-built A-frame cabin and clearing; the character
+> creator; a companion who strolls the clearing; an entity-component
+> architecture and versioned saves.
 
 ## The cabin interior
 
@@ -51,15 +55,23 @@ upgrades.
   stacked), tap again to light it, tap to stoke it. It holds up to three logs.
   Heat eases up and down; the fire light, window glow, chimney smoke and crackle
   follow it.
+- **Cast-iron skillet:** on the front of the stovetop. With the fire lit, tap it
+  to cook supper (once a day): a procedural sizzle, rising steam and a paper
+  note. It glows invitingly only while the fire is lit and supper is still to
+  come; on a cold stove it suggests lighting the fire.
 - **Pour-over coffee:** a fresh mug, with gentle steam and a paper-styled toast.
+  Afterwards, on the porch or by the stove, **Sip your coffee** raises the mug for
+  a slow sip.
 - **Broom and rag rug:** sweeping clears the pine needles scattered on the
   floorboards. They drift back a little each day.
 - **Wall calendar:** tap it for a paper card with the current day and season, the
   day's small checklist, and past days crossed off.
 - **Welcome Binder:** on the near end of the coffee counter. Tap it to page through
   the controls and the cozy loop. It's also in the **☰** menu.
-- **Bed:** "Sleep until morning" ends the day. The stove goes out, a little dust
-  returns, and the day's chores reset.
+- **Bed:** the card lists a few warm lines about the day (the fire, coffee,
+  supper, sweeping, the rocking chair; or "A quiet day. Those are good too.").
+  "Sleep until morning" ends the day. The stove goes out, a little dust returns,
+  and the day's chores and rituals reset.
 - **Assets:** the cabin and interior props are Draco `.glb` files
   (`cabin.glb`, `props/interior.glb`). The props share one 512² baked
   colour and normal atlas. If they are missing, procedural stand-ins appear.
@@ -69,7 +81,8 @@ upgrades.
 - **Cabin:** a Blender-built A-frame (`public/assets/cabin.glb`, about
   7k triangles, one shared 1024² baked atlas). It has log siding, mossy
   shingles, a skylight, a stone chimney, a porch with rails, steps and a rocking
-  chair, a hanging fern, a lantern and framed windows with flower boxes. The
+  chair (its own node, so it can rock), a hanging fern, a lantern and framed
+  windows with flower boxes. The
   room inside is modelled too. If the model is missing or fails to load, a
   greybox cabin with the same footprint stands in automatically.
 - **Light:** a TSL sky gradient with a sun glow and soft distance fog. A
@@ -164,6 +177,7 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 | Porch    | Walk up the front steps                            | Same                |
 | Camera   | Drag on the right half (orbit)                     | Click and drag      |
 | Interact | Tap a glowing object up close                      | Click it up close   |
+| Sit      | Tap the porch rocking chair; move or **Stand up**  | Same                |
 | Go in    | Walk through the porch door                        | Same                |
 | Say hi   | Walk up to or tap your companion                   | Same                |
 | Menu     | **☰** button, top left (binder, character, saves) | Same                |
@@ -176,8 +190,9 @@ serialize cleanly:
 - **`src/ecs/`** is a small entity-component system written in pure TypeScript
   (no Three.js, no DOM):
   - Entities are numbers, and components are plain data: `Transform`, `Mover`,
-    `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`, and the
-    household's `Prop`, `Hearth`, `Brewer` and `Dust`.
+    `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`, `Seated`,
+    `Sipping`, and the household's `Prop`, `Hearth`, `Brewer`, `Skillet` and
+    `Dust`. Today's chores and rituals are mirrored into a resource.
   - Systems run at a fixed 60 Hz step, in order: clock → hearth → player control
     → companion → movement → collision → interaction.
   - Randomness is seeded, so a run can be reproduced in tests.
@@ -190,13 +205,14 @@ serialize cleanly:
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 5.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 6.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
   - v3 (adds your companion)
   - v4 (adds the stove, daily chores and calendar day)
   - v5 (adds the first-day guide: nudges done or dismissed)
+  - v6 (adds today's rituals: a skillet supper, a sip of coffee, the rocking chair)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -209,7 +225,7 @@ serialize cleanly:
 
 - [Three.js](https://threejs.org/) `WebGPURenderer` (falls back to WebGL 2 on its own)
 - TypeScript (strict) + [Vite](https://vite.dev/) + [Vitest](https://vitest.dev/)
-- Web Audio API for procedural ambience
+- Web Audio API for procedural ambience (wind, fire crackle, skillet sizzle, chair creak)
 - IndexedDB for saves
 
 ## Getting started
@@ -292,7 +308,9 @@ This takes under a minute. The script:
    at the floor centre
 2. bakes one shared 1024² atlas (colour with ambient occlusion multiplied in)
    plus a normal map
-3. exports `public/assets/cabin.glb` with Draco compression
+3. exports `public/assets/cabin.glb` with Draco compression, with the door and
+   the porch rocking chair as their own nodes (`Door`, `RockingChair`) so the game
+   can swing and rock them
 
 Options: `-- --size 512` for a smaller atlas, `-- --blend cabin.blend` to also
 save an editable `.blend`. Blender's own app ships the Draco library. The pip
@@ -306,10 +324,10 @@ Draco; the script then stops and prints a one-line
 /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_interior_props.py
 ```
 
-This writes `public/assets/props/interior.glb`: the woodstove, coffee station,
-broom, rag rug, Welcome Binder and wall calendar, with one shared 512² baked atlas and named
-markers (`FireOrigin`, `SteamOrigin`) that the game attaches the fire light and
-steam to. It reuses the cabin script's materials and baking helpers, so run it
+This writes `public/assets/props/interior.glb`: the woodstove, cast-iron
+skillet, coffee station, broom, rag rug, Welcome Binder and wall calendar, with
+one shared 512² baked atlas and named markers (`FireOrigin`, `SteamOrigin`,
+`SizzleOrigin`) that the game attaches the fire light and steam to. It reuses the cabin script's materials and baking helpers, so run it
 from the repo root. The same Draco notes as above apply.
 
 ### Rebuild the character parts

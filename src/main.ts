@@ -8,7 +8,17 @@ import {
   spawnCompanion,
   teleport,
 } from './ecs/clearing';
-import { propOf, startBrew, syncHousehold } from './ecs/interior';
+import {
+  canSip,
+  isSeated,
+  propOf,
+  sitDown,
+  standUp,
+  startBrew,
+  startCooking,
+  startSip,
+  syncHousehold,
+} from './ecs/interior';
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
 import { greet, react } from './ecs/systems/npcLoop';
@@ -32,11 +42,12 @@ import {
   markSeen,
   type GuideState,
 } from './systems/guide';
-import { calendarPage, checklist } from './systems/interior';
+import { calendarPage, checklist, dayRecap } from './systems/interior';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
 import { openBinder, Nudge } from './ui/guide';
+import { RitualPills } from './ui/rituals';
 import { blink, setupMenu, showToast, ui } from './ui/hud';
 import {
   calendarBody,
@@ -126,6 +137,26 @@ async function boot(): Promise<void> {
     if (npc !== undefined) react(clearing.world, npc, effect);
   };
 
+  /** Applies a chore (or ritual) and shows its note; returns what it changed. */
+  const doChore = (id: Parameters<typeof performChore>[1]): ChoreEffect | undefined => {
+    const chore = performChore(state, id);
+    if (chore.state !== state) commit(chore.state);
+    showToast(chore.message, chore.paper);
+    if (chore.effect === 'coffee') startBrew(clearing.world);
+    if (chore.effect === 'meal') startCooking(clearing.world);
+    if (chore.effect) companionReacts(chore.effect);
+    return chore.effect;
+  };
+
+  const pills = new RitualPills(
+    () => {
+      // A slow sip of today's pour-over, out on the porch or warm by the stove.
+      if (!canSip(clearing.world, clearing.player)) return;
+      if (doChore('sip-coffee') === 'sip') startSip(clearing.world, clearing.player);
+    },
+    () => standUp(clearing.world, clearing.player),
+  );
+
   const openCalendar = (): void => {
     const read = readCalendar(state);
     if (read.torn) commit(read.state);
@@ -143,7 +174,7 @@ async function boot(): Promise<void> {
     input.setEnabled(false);
     openCard(
       'Turn in for the night?',
-      restBody(),
+      restBody(dayRecap(state.interior.today)),
       [
         { label: 'Not yet' },
         {
@@ -180,14 +211,14 @@ async function boot(): Promise<void> {
               : `Walk closer to the ${outcome.label}.`,
           );
           break;
-        case 'chore': {
-          const chore = performChore(state, outcome.chore);
-          commit(chore.state);
-          showToast(chore.message, chore.paper);
-          if (outcome.chore === 'brew-coffee') startBrew(clearing.world);
-          if (chore.effect) companionReacts(chore.effect);
+        case 'chore':
+          doChore(outcome.chore);
           break;
-        }
+        case 'sit':
+          if (isSeated(clearing.world, clearing.player)) break;
+          sitDown(clearing.world, clearing.player, outcome.seat);
+          doChore('sit-rocker');
+          break;
         case 'calendar':
           openCalendar();
           break;
@@ -234,9 +265,11 @@ async function boot(): Promise<void> {
     for (const ev of clearing.world.drain()) {
       if (ev.type === 'greet') {
         speech.say(ev.npc, ev.name, ev.line);
-      } else if (state.companion && state.companion.stop !== ev.stop) {
-        state = { ...state, companion: { ...state.companion, stop: ev.stop } };
-        persist(state);
+      } else if (ev.type === 'npc-arrived') {
+        if (state.companion && state.companion.stop !== ev.stop) {
+          state = { ...state, companion: { ...state.companion, stop: ev.stop } };
+          persist(state);
+        }
       }
     }
   };
@@ -376,6 +409,7 @@ async function boot(): Promise<void> {
         prop: (id: Parameters<typeof propOf>[1]) => propOf(clearing.world, id),
         props: PROPS,
         inside: () => game.inside,
+        seated: () => isSeated(clearing.world, clearing.player),
         card: () => (isCardOpen() ? ui.cardTitle.textContent : null),
         creator: () => creator?.stage,
         characters: { build: buildCharacter, prepare: prepareCharacter, sets: partSetStats },
@@ -389,6 +423,14 @@ async function boot(): Promise<void> {
       if (active === game) {
         handleEvents();
         audio.setMix(game.ambientMix());
+        pills.set(
+          ui.hud.hidden || isCardOpen()
+            ? { sip: false, stand: false }
+            : {
+                sip: canSip(clearing.world, clearing.player),
+                stand: isSeated(clearing.world, clearing.player),
+              },
+        );
         const speaker = speech.speaker;
         speech.update(dt, speaker === undefined ? undefined : game.headOnScreen(speaker));
       } else {

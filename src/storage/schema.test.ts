@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
 import { createGuide } from '../systems/guide';
-import { createInterior } from '../systems/interior';
+import { createInterior, freshDay } from '../systems/interior';
 import { createInitialState } from '../systems/state';
 import {
   detectVersion,
@@ -11,11 +11,13 @@ import {
   migrateV2toV3,
   migrateV3toV4,
   migrateV4toV5,
+  migrateV5toV6,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
   type SaveV3,
   type SaveV4,
+  type SaveV5,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -62,8 +64,22 @@ const v4Fresh: SaveV4 = {
   ...v4,
   day: 1,
   cabin: { condition: 35, firewood: 0 },
-  interior: createInterior(1),
+  interior: {
+    stove: { logs: 0, lit: false },
+    dust: 0.7,
+    today: { lit: false, brewed: 0, swept: false },
+    calendarDay: 1,
+  },
 };
+
+/** A Milestone 7A save: the binder was opened and the nudges tucked away. */
+const v5: SaveV5 = {
+  ...migrateV4toV5(structuredClone(v4)),
+  guide: { dismissed: true, seenSteps: ['firewood', 'inside', 'binder', 'hearth'] },
+};
+
+/** The v4/v5 interior as the current version stores it (new rituals not yet done). */
+const asCurrent = (i: SaveV4['interior']) => ({ ...i, today: { ...freshDay(), ...i.today } });
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
@@ -119,7 +135,12 @@ describe('migration steps', () => {
     expect(out.character).toEqual(hazel);
     expect(out.companion).toEqual(v3.companion);
     expect(out.cabin).toEqual({ condition: 61, firewood: 7 });
-    expect(out.interior).toEqual(createInterior(12));
+    expect(out.interior).toEqual({
+      stove: { logs: 0, lit: false },
+      dust: 0.7,
+      today: { lit: false, brewed: 0, swept: false },
+      calendarDay: 12,
+    });
     expect(out.interior.stove).toEqual({ logs: 0, lit: false });
     expect(out.interior.calendarDay).toBe(12);
   });
@@ -159,7 +180,36 @@ describe('migration steps', () => {
     expect(input.interior.today.brewed).toBe(1);
   });
 
+  it('v5 → v6 keeps everything and adds the eat / drink / sit rituals, not yet done', () => {
+    const out = migrateV5toV6(deepFreeze(structuredClone(v5)));
+    expect(out.schemaVersion).toBe(6);
+    expect(out.character).toEqual(hazel);
+    expect(out.companion).toEqual(v5.companion);
+    expect(out.cabin).toEqual(v5.cabin);
+    expect(out.guide).toEqual(v5.guide);
+    expect(out.interior.stove).toEqual({ logs: 2, lit: true });
+    expect(out.interior.today).toEqual({
+      lit: true,
+      brewed: 1,
+      swept: false,
+      ate: false,
+      sippedPorchCoffee: false,
+      satRockingChair: false,
+    });
+    expect(out.interior.calendarDay).toBe(11);
+  });
+
+  it('v5 → v6 copies the guide and interior rather than sharing them', () => {
+    const input = structuredClone(v5);
+    const out = migrateV5toV6(input);
+    out.guide.seenSteps.push('binder');
+    out.interior.stove.logs = 0;
+    expect(input.guide.seenSteps).toHaveLength(4);
+    expect(input.interior.stove.logs).toBe(2);
+  });
+
   it('never mutates its input (frozen inputs would throw)', () => {
+    expect(() => migrateSave(deepFreeze(structuredClone(v5)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v1)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v2)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v3)))).not.toThrow();
@@ -214,8 +264,41 @@ describe('migrateSave', () => {
   it('v4 → current: keeps the lit stove, chores and calendar', () => {
     const out = migrateSave(structuredClone(v4));
     expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(out?.interior).toEqual(v4.interior);
+    expect(out?.interior).toEqual(asCurrent(v4.interior));
     expect(out?.guide.seenSteps).toEqual(['firewood', 'inside', 'hearth']);
+  });
+
+  it('v5 → current: keeps the guide, the stove and today’s chores', () => {
+    const out = migrateSave(structuredClone(v5));
+    expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(out?.guide).toEqual(v5.guide);
+    expect(out?.interior).toEqual(asCurrent(v5.interior));
+  });
+
+  it('every version from v1 to v5 converges on the same day-one-of-rituals shape', () => {
+    for (const save of [v1, v2, v3, v4, v5]) {
+      const out = migrateSave(structuredClone(save));
+      expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(Object.keys(out?.interior.today ?? {}).sort()).toEqual(Object.keys(freshDay()).sort());
+    }
+  });
+
+  it('keeps today’s rituals of a current save', () => {
+    const saved = migrateSave(structuredClone(v5));
+    if (!saved) throw new Error('expected a save');
+    const lived = {
+      ...saved,
+      interior: {
+        ...saved.interior,
+        today: {
+          ...saved.interior.today,
+          ate: true,
+          sippedPorchCoffee: true,
+          satRockingChair: true,
+        },
+      },
+    };
+    expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
   });
 
   it('keeps a dismissed guide and its seen steps', () => {
@@ -244,7 +327,7 @@ describe('migrateSave', () => {
       interior: {
         stove: { logs: 2, lit: true },
         dust: 0.25,
-        today: { lit: true, brewed: 3, swept: false },
+        today: { ...freshDay(), lit: true, brewed: 3 },
         calendarDay: 13,
       },
     };

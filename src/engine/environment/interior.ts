@@ -27,6 +27,7 @@ export const INTERIOR_ASSET = 'props/interior.glb';
 /** Node names in interior.glb (tools/blender/build_interior_props.py). */
 const NODES = {
   stove: 'Woodstove',
+  skillet: 'Skillet',
   coffee: 'CoffeeStation',
   broom: 'Broom',
   rug: 'RagRug',
@@ -36,6 +37,9 @@ const NODES = {
 type Slot = keyof typeof NODES;
 
 const STEAM_PUFFS = 10;
+const SIZZLE_PUFFS = 8;
+/** The skillet sits on the stovetop: its centre, stove-local (Blender SKILLET, Y-up). */
+const SKILLET_AT = new Vector3(-0.1, 0.735, 0.08);
 const NEEDLES = 70;
 const FIRE = '#ff8a3d';
 
@@ -47,6 +51,8 @@ export interface InteriorView {
   steam: number;
   /** Floor dust 0–1. */
   dust: number;
+  /** Seconds of skillet sizzle (and steam) left. */
+  sizzle: number;
   /** 0 (player outside) – 1 (inside). */
   indoors: number;
 }
@@ -82,6 +88,17 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
       glow.name = 'FireGlow';
       break;
     }
+    case 'skillet': {
+      const iron = m('#2c2724');
+      const pan = new Mesh(bag.track(new CylinderGeometry(0.13, 0.12, 0.05, 16)), iron);
+      pan.position.set(SKILLET_AT.x, SKILLET_AT.y + 0.025, SKILLET_AT.z);
+      g.add(pan);
+      add(0.17, 0.02, 0.032, iron, SKILLET_AT.x - 0.21, SKILLET_AT.y + 0.045, SKILLET_AT.z);
+      const food = new Mesh(bag.track(new CylinderGeometry(0.1, 0.1, 0.02, 12)), m('#d9a441'));
+      food.position.set(SKILLET_AT.x, SKILLET_AT.y + 0.045, SKILLET_AT.z);
+      g.add(food);
+      break;
+    }
     case 'coffee':
       add(1.12, 0.86, 0.58, m('#d4a673'));
       add(1.2, 0.05, 0.66, m('#b98656'), 0, 0.885);
@@ -111,9 +128,9 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
   return g;
 }
 
-/** Where each prop stands (the calendar hangs on the back wall). */
+/** Where each prop stands (the calendar hangs on the back wall; the skillet is on the stove). */
 function placeProp(slot: Slot, obj: Object3D): void {
-  const p = PROPS[slot];
+  const p = PROPS[slot === 'skillet' ? 'stove' : slot];
   const y = slot === 'calendar' ? CALENDAR_Y : slot === 'binder' ? FLOOR + COUNTER_TOP : FLOOR;
   obj.position.set(p.x, y, p.z);
   obj.rotation.set(0, p.rotation, 0);
@@ -137,6 +154,7 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
   let fireGlow: MeshStandardMaterial | undefined;
   const fireOrigin = new Vector3();
   const steamOrigin = new Vector3();
+  const sizzleOrigin = new Vector3();
   const clones: Material[] = [];
 
   const collect = (): void => {
@@ -170,6 +188,9 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
     const so = current.coffee.getObjectByName('SteamOrigin');
     if (so) so.getWorldPosition(steamOrigin);
     else steamOrigin.copy(current.coffee.localToWorld(new Vector3(0.12, 1.18, 0.04)));
+    const zo = current.skillet.getObjectByName('SizzleOrigin');
+    if (zo) zo.getWorldPosition(sizzleOrigin);
+    else sizzleOrigin.copy(current.skillet.localToWorld(SKILLET_AT.clone().setY(0.815)));
   };
   collect();
 
@@ -189,6 +210,19 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
   steam.frustumCulled = false;
   steam.count = 0;
   scene.add(steam);
+
+  // Skillet steam: quicker, wider puffs while a meal sizzles.
+  const sizzleMat = bag.track(
+    new MeshBasicMaterial({ color: '#fbf6ee', transparent: true, opacity: 0, depthWrite: false }),
+  );
+  const sizzle = new InstancedMesh(
+    bag.track(new IcosahedronGeometry(0.04, 0)),
+    sizzleMat,
+    SIZZLE_PUFFS,
+  );
+  sizzle.frustumCulled = false;
+  sizzle.count = 0;
+  scene.add(sizzle);
 
   // Pine needles and dust flecks on the floorboards (count follows the dust level).
   const needles = new InstancedMesh(
@@ -279,6 +313,23 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
       }
       if (steam.count) steam.instanceMatrix.needsUpdate = true;
 
+      // The skillet steams while it sizzles, fading over the last few seconds.
+      const cooking = Math.min(1, view.sizzle / 3);
+      sizzle.count = cooking > 0 ? SIZZLE_PUFFS : 0;
+      sizzleMat.opacity = 0.5 * cooking;
+      for (let i = 0; i < sizzle.count; i++) {
+        const t = (time * 0.7 + i / SIZZLE_PUFFS) % 1;
+        const a = i * 2.39996;
+        pos.set(
+          sizzleOrigin.x + Math.cos(a) * 0.07 + Math.sin(time * 1.7 + i) * 0.03 * t,
+          sizzleOrigin.y + t * 0.42,
+          sizzleOrigin.z + Math.sin(a) * 0.07 + Math.cos(time * 1.3 + i) * 0.03 * t,
+        );
+        m.compose(pos, q.identity(), one.setScalar((0.7 + t * 2) * (1 - t * 0.5)));
+        sizzle.setMatrixAt(i, m);
+      }
+      if (sizzle.count) sizzle.instanceMatrix.needsUpdate = true;
+
       needles.count = Math.round(Math.min(1, Math.max(0, view.dust)) * NEEDLES);
 
       // Gentle glow on the prop in reach (softer than outdoors: the room is dim).
@@ -294,6 +345,7 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
       clones.forEach((c) => c.dispose());
       disposeObject(root);
       disposeObject(steam);
+      disposeObject(sizzle);
       disposeObject(needles);
     },
   };

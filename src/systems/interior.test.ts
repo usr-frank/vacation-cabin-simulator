@@ -3,7 +3,13 @@ import { performChore, readCalendar, restUntilMorning } from './chores';
 import {
   calendarPage,
   checklist,
+  cookMeal,
   createInterior,
+  dayRecap,
+  freshDay,
+  overnight,
+  sipCoffee,
+  sitRockingChair,
   DUST_PER_DAY,
   sanitizeInterior,
   START_DUST,
@@ -145,9 +151,130 @@ describe('sanitizeInterior', () => {
     ).toEqual({
       stove: { logs: STOVE_MAX_LOGS, lit: false },
       dust: 0,
-      today: { lit: false, brewed: 0, swept: false },
+      today: freshDay(),
       calendarDay: 5,
     });
     expect(sanitizeInterior({ stove: { logs: 0, lit: true } }, 1).stove.lit).toBe(false);
+  });
+});
+
+describe('eat, drink and unwind rituals', () => {
+  const lit = { ...createInterior(1), stove: { logs: 2, lit: true } };
+
+  it('the skillet only cooks on a lit stove', () => {
+    expect(cookMeal(createInterior(1)).outcome).toBe('cold-stove');
+    const r = cookMeal(lit);
+    expect(r.outcome).toBe('cooked');
+    expect(r.interior.today.ate).toBe(true);
+    expect(cookMeal(r.interior).outcome).toBe('full');
+  });
+
+  it('cooking never uses up firewood or puts the fire out', () => {
+    expect(cookMeal(lit).interior.stove).toEqual(lit.stove);
+  });
+
+  it('sipping needs today’s coffee, and counts once', () => {
+    expect(sipCoffee(createInterior(1)).outcome).toBe('no-coffee');
+    const brewed = { ...lit, today: { ...lit.today, brewed: 1 } };
+    const r = sipCoffee(brewed);
+    expect(r.outcome).toBe('sipped');
+    expect(r.interior.today.sippedPorchCoffee).toBe(true);
+    expect(sipCoffee(r.interior).outcome).toBe('savoured');
+  });
+
+  it('sitting in the rocking chair is remembered (and returns the same object after)', () => {
+    const sat = sitRockingChair(lit);
+    expect(sat.today.satRockingChair).toBe(true);
+    expect(sitRockingChair(sat)).toBe(sat);
+  });
+
+  it('a new morning resets every ritual, with no penalty for skipped ones', () => {
+    const busy = {
+      ...lit,
+      today: {
+        ...freshDay(),
+        lit: true,
+        brewed: 2,
+        ate: true,
+        sippedPorchCoffee: true,
+        satRockingChair: true,
+      },
+    };
+    expect(overnight(busy).today).toEqual(freshDay());
+    expect(overnight(createInterior(1)).today).toEqual(freshDay());
+  });
+
+  it('the bedtime recap only mentions what happened, warmly', () => {
+    expect(dayRecap(freshDay())).toEqual(['A quiet day. Those are good too.']);
+    const recap = dayRecap({
+      ...freshDay(),
+      lit: true,
+      brewed: 2,
+      ate: true,
+      sippedPorchCoffee: true,
+      satRockingChair: true,
+    });
+    expect(recap).toHaveLength(5);
+    expect(recap.join(' ')).toMatch(/pour-overs/);
+    expect(recap.join(' ')).not.toMatch(/\b(forgot|missed|failed|hungry|tired|should)\b/i);
+  });
+
+  it('rituals never mutate their input', () => {
+    const frozen = Object.freeze({ ...lit, today: Object.freeze({ ...lit.today, brewed: 1 }) });
+    expect(() => cookMeal(frozen)).not.toThrow();
+    expect(() => sipCoffee(frozen)).not.toThrow();
+    expect(() => sitRockingChair(frozen)).not.toThrow();
+  });
+});
+
+describe('skillet, porch coffee and the rocking chair as chores', () => {
+  const litWith = (brewed: number): GameState => {
+    let state = withWood(3);
+    state = performChore(state, 'tend-stove').state;
+    state = performChore(state, 'tend-stove').state;
+    for (let i = 0; i < brewed; i++) state = performChore(state, 'brew-coffee').state;
+    return state;
+  };
+
+  it('cooks on a lit stove, with a gentle hint when it is cold', () => {
+    const cold = performChore(createInitialState(), 'cook-meal');
+    expect(cold.effect).toBeUndefined();
+    expect(cold.message).toMatch(/Light the woodstove/);
+    const meal = performChore(litWith(0), 'cook-meal');
+    expect(meal.effect).toBe('meal');
+    expect(meal.paper).toBe(true);
+    expect(meal.state.interior.today.ate).toBe(true);
+    expect(meal.state.cabin.firewood).toBe(litWith(0).cabin.firewood);
+    expect(performChore(meal.state, 'cook-meal').effect).toBeUndefined();
+  });
+
+  it('sips only once something is brewed', () => {
+    const none = performChore(createInitialState(), 'sip-coffee');
+    expect(none.message).toMatch(/Brew a pour-over/);
+    const sip = performChore(litWith(1), 'sip-coffee');
+    expect(sip.effect).toBe('sip');
+    expect(sip.state.interior.today.sippedPorchCoffee).toBe(true);
+    const again = performChore(sip.state, 'sip-coffee');
+    expect(again.effect).toBeUndefined();
+    expect(again.state).toBe(sip.state);
+  });
+
+  it('sitting in the rocker is always welcome', () => {
+    const sat = performChore(createInitialState(), 'sit-rocker');
+    expect(sat.effect).toBe('rocking');
+    expect(sat.state.interior.today.satRockingChair).toBe(true);
+    expect(performChore(sat.state, 'sit-rocker').state).toBe(sat.state);
+  });
+
+  it('bedtime recaps the day that was, then starts fresh', () => {
+    let state = litWith(2);
+    for (const c of ['cook-meal', 'sip-coffee', 'sit-rocker', 'sweep-floor'] as const)
+      state = performChore(state, c).state;
+    const night = restUntilMorning(state);
+    expect(night.recap).toHaveLength(6);
+    expect(night.state.interior.today).toEqual(freshDay());
+    expect(restUntilMorning(createInitialState()).recap).toEqual([
+      'A quiet day. Those are good too.',
+    ]);
   });
 });

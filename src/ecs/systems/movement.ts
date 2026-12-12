@@ -4,7 +4,7 @@ import { angleDiff, damp } from '../math';
 /**
  * Integrates every mover: eases velocity toward the desired velocity, turns to
  * face the direction of travel (or `face` while standing), and settles onto the
- * walkable ground height (porch deck, steps).
+ * walkable ground height (porch deck, steps). A seated body stays put.
  */
 export function movementSystem(world: ClearingWorld, dt: number): void {
   for (const e of world.query('transform', 'mover')) {
@@ -15,6 +15,12 @@ export function movementSystem(world: ClearingWorld, dt: number): void {
     t.prevY = t.y;
     t.prevZ = t.z;
     t.prevHeading = t.heading;
+    if (world.has(e, 'seated')) {
+      // Sitting: stay on the seat (views add the chair's rock).
+      m.vx = m.vz = m.speed = 0;
+      t.y += (world.res.heightAt(t.x, t.z) - t.y) * damp(14, dt);
+      continue;
+    }
 
     const k = damp(m.accel, dt);
     m.vx += (m.wantX - m.vx) * k;
