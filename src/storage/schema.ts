@@ -6,6 +6,8 @@
 //   v3  v2 + companion, `version` → `schemaVersion: 3`         Milestone 5
 //   v4  v3 + interior (woodstove, dust, today's chores,
 //       wall-calendar day)                    { schemaVersion: 4 } Milestone 6
+//   v5  v4 + guide (first-day nudges dismissed / steps seen)
+//                                             { schemaVersion: 5 } Milestone 7A
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -13,9 +15,10 @@
 
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
+import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
 import { createInterior, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export interface GuestbookEntry {
   day: number;
@@ -59,8 +62,17 @@ export interface SaveV4 extends SaveBase {
   interior: InteriorState;
 }
 
+export interface SaveV5 extends SaveBase {
+  schemaVersion: 5;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  /** The first-day guide: which gentle nudges are done, or dismissed for good. */
+  guide: GuideState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV4;
+export type SaveData = SaveV5;
 
 type Obj = Record<string, unknown>;
 
@@ -146,16 +158,48 @@ export function migrateV3toV4(v: SaveV3): SaveV4 {
   };
 }
 
+const copyInterior = (i: InteriorState): InteriorState => ({
+  stove: { ...i.stove },
+  dust: i.dust,
+  today: { ...i.today },
+  calendarDay: i.calendarDay,
+});
+
+/**
+ * v4 → v5: the first-day guide was added. Steps the player has clearly already done
+ * are marked from the save (stacked or burned firewood; any day after the first means
+ * they have slept indoors), so returning players aren't nudged about them.
+ */
+export function migrateV4toV5(v: SaveV4): SaveV5 {
+  const t = v.interior.today;
+  return {
+    ...base(v),
+    schemaVersion: 5,
+    character: v.character ? { ...v.character } : null,
+    companion: v.companion
+      ? { character: { ...v.companion.character }, stop: v.companion.stop }
+      : null,
+    interior: copyInterior(v.interior),
+    guide: guideProgress(createGuide(), {
+      firewood: v.cabin.firewood,
+      stoveLogs: v.interior.stove.logs,
+      litToday: t.lit,
+      inside: v.day > 1 || t.lit || t.brewed > 0 || t.swept,
+    }),
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
   2: migrateV2toV3,
   3: migrateV3toV4,
+  4: migrateV4toV5,
 };
 
 /**
  * Validates a current-version save: repairs a companion that no longer suits the
- * character, and interior fields that are missing or out of range.
+ * character, and interior or guide fields that are missing or out of range.
  */
 function finalize(v: Obj): SaveData | undefined {
   if (!hasBase(v) || v['schemaVersion'] !== SCHEMA_VERSION) return undefined;
@@ -172,6 +216,7 @@ function finalize(v: Obj): SaveData | undefined {
     character: character === null ? null : { ...character },
     companion: character === null ? null : ensureCompanion(character, stored),
     interior: sanitizeInterior(v['interior'], v['day'] as number),
+    guide: sanitizeGuide(v['guide']),
   };
 }
 

@@ -17,7 +17,7 @@ import {
   type Scene,
 } from 'three/webgpu';
 import { seededRandom } from '../../ecs/components';
-import { CABIN, CALENDAR_Y, FLOOR, PROPS } from '../../systems/layout';
+import { CABIN, CALENDAR_Y, COUNTER_TOP, FLOOR, PROPS } from '../../systems/layout';
 import type { PropId } from '../../systems/props';
 import { loadModel } from '../assets';
 import { disposeObject, type ResourceBag } from '../disposal';
@@ -31,6 +31,7 @@ const NODES = {
   broom: 'Broom',
   rug: 'RagRug',
   calendar: 'Calendar',
+  binder: 'WelcomeBinder',
 } as const;
 type Slot = keyof typeof NODES;
 
@@ -102,6 +103,10 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
       add(0.42, 0.58, 0.012, m('#a07a50'), 0, 0, 0.006);
       add(0.38, 0.44, 0.006, m('#f4ead2'), 0, -0.04, 0.015);
       break;
+    case 'binder':
+      add(0.27, 0.055, 0.34, m('#a8452f'), 0, 0.028);
+      add(0.14, 0.004, 0.1, m('#a07a50'), 0.01, 0.052, -0.02);
+      break;
   }
   return g;
 }
@@ -109,7 +114,8 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
 /** Where each prop stands (the calendar hangs on the back wall). */
 function placeProp(slot: Slot, obj: Object3D): void {
   const p = PROPS[slot];
-  obj.position.set(p.x, slot === 'calendar' ? CALENDAR_Y : FLOOR, p.z);
+  const y = slot === 'calendar' ? CALENDAR_Y : slot === 'binder' ? FLOOR + COUNTER_TOP : FLOOR;
+  obj.position.set(p.x, y, p.z);
   obj.rotation.set(0, p.rotation, 0);
 }
 
@@ -235,11 +241,9 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
   });
 
   const objects: Partial<Record<PropId, Object3D>> = {};
+  /** Every slot except the rug (it is only floor) is something to tap. */
   const syncObjects = (): void => {
-    objects.stove = current.stove;
-    objects.coffee = current.coffee;
-    objects.broom = current.broom;
-    objects.calendar = current.calendar;
+    for (const slot of slots) if (slot !== 'rug') objects[slot] = current[slot];
   };
   syncObjects();
   void ready.then(syncObjects);

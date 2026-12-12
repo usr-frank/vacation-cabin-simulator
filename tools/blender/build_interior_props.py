@@ -226,9 +226,7 @@ def coffee_station(m):
     add(bc.cylinder("GrinderTop", m["iron"], (-0.2, -0.02, top + 0.15), 0.04, 0.04, 10))
     add(bc.box("Crank", m["iron"], (-0.16, -0.02, top + 0.18), (0.1, 0.012, 0.012), 0.0))
     add(bc.sphere("CrankKnob", m["block"], (-0.115, -0.02, top + 0.2), 0.016))
-    add(bc.cylinder("BeanJar", m["glass"], (-0.42, 0.08, top + 0.075), 0.055, 0.15, 12))
-    add(bc.cylinder("Beans", m["beans"], (-0.42, 0.08, top + 0.055), 0.05, 0.1, 12))
-    add(bc.cylinder("JarLid", m["iron"], (-0.42, 0.08, top + 0.155), 0.058, 0.015, 12))
+    # The near end of the counter is left free for the Welcome Binder.
     # Wall shelf with jars, mugs and a little herb pot.
     add(bc.box("Shelf", m["block"], (0, 0.22, 1.45), (1.0, 0.2, 0.03), 0.006))
     for x in (-0.4, 0.4):
@@ -299,6 +297,39 @@ def calendar(m):
     return bc.join(parts, "Calendar"), [], {}
 
 
+def welcome_binder(m):
+    """A cloth ring binder lying on the counter (built at z=0; the game lifts it)."""
+    w, d, t = 0.27, 0.34, 0.055
+    parts = [bc.box("BackCover", m["rust"], (0, 0, 0.004), (w, d, 0.008), 0.003)]
+    add = parts.append
+    add(bc.box("Pages", m["page"], (0.008, 0, t / 2), (w - 0.03, d - 0.018, t - 0.016), 0.002))
+    add(bc.box("FrontCover", m["rust"], (0, 0, t - 0.004), (w, d, 0.008), 0.003))
+    add(bc.box("Spine", m["rust"], (-w / 2 + 0.006, 0, t / 2), (0.012, d, t), 0.004))
+    for i, y in enumerate((-0.09, 0.0, 0.09)):
+        ring = bc.cylinder(f"Ring{i}", m["brass"], (0, 0, 0), 0.016, 0.006, 10)
+        ring.rotation_euler = (math.pi / 2, 0, 0)
+        ring.location = (-w / 2 + 0.02, y, t / 2)
+        add(ring)
+    # A handwritten kraft label with a little pine doodle.
+    add(bc.box("Label", m["kraft"], (0.01, 0.02, t + 0.001), (0.14, 0.1, 0.002), 0.0))
+    add(bc.box("LabelLine", m["iron"], (0.01, 0.0, t + 0.0025), (0.09, 0.008, 0.001), 0.0))
+    add(bc.box("LabelLine2", m["iron"], (0.0, -0.016, t + 0.0025), (0.06, 0.006, 0.001), 0.0))
+    pine = bc.cone("LabelPine", m["leaf"], (0, 0, 0), 0.018, 0.0, 0.04, 6)
+    pine.rotation_euler = (math.pi / 2, 0, 0)
+    pine.location = (0.01, 0.055, t + 0.004)
+    pine.scale = (1, 1, 0.2)
+    add(pine)
+    # Ribbon bookmark hanging over the front edge.
+    add(bc.box("Ribbon", m["straw"], (0.05, -d / 2 - 0.02, t * 0.6), (0.014, 0.05, 0.003), 0.0))
+    add(bc.box("RibbonTail", m["straw"], (0.05, -d / 2 - 0.044, t * 0.3), (0.014, 0.003, 0.03), 0.0))
+    binder = bc.join(parts, "WelcomeBinder")
+    binder.rotation_euler = (0, 0, 0.18)  # set down a little askew
+    bpy.context.view_layer.objects.active = binder
+    binder.select_set(True)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    return binder, [], {}
+
+
 def density(face, centre) -> float:
     if face.normal.z < -0.5:
         return 0.25  # undersides
@@ -338,7 +369,7 @@ def main() -> None:
         "fire": fire_material("FireGlow"),
     }
 
-    builders = (woodstove, coffee_station, broom, rag_rug, calendar)
+    builders = (woodstove, coffee_station, broom, rag_rug, welcome_binder, calendar)
     props, glows, markers = [], [], []
     for i, build in enumerate(builders):
         obj, glow_parts, marks = build(m)

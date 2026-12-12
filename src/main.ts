@@ -25,10 +25,18 @@ import { exportSave, importSave, loadGame, saveGame } from './storage/save';
 import { defaultCharacter, randomCharacter, type CharacterConfig } from './systems/character';
 import { performChore, readCalendar, restUntilMorning, type ChoreEffect } from './systems/chores';
 import { ensureCompanion } from './systems/companion';
+import {
+  currentNudge,
+  dismissGuide,
+  guideProgress,
+  markSeen,
+  type GuideState,
+} from './systems/guide';
 import { calendarPage, checklist } from './systems/interior';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
+import { openBinder, Nudge } from './ui/guide';
 import { blink, setupMenu, showToast, ui } from './ui/hud';
 import {
   calendarBody,
@@ -52,7 +60,7 @@ async function boot(): Promise<void> {
   const canvas = renderer.domElement;
   const loaded = await loadGame().catch(() => undefined);
   let state: GameState = loaded ?? createInitialState();
-  // Write the save back in the current schema, so an upgraded older save is stored as v3.
+  // Write the save back in the current schema, so an upgraded older save is stored as such.
   if (loaded) persist(loaded);
   // Start fetching the Blender parts (player + companion) while the world is built.
   const firstCharacter = Promise.all([
@@ -71,11 +79,45 @@ async function boot(): Promise<void> {
   const runner = new SystemRunner(clearing.world, CLEARING_SYSTEMS);
   const speech = new SpeechBubble();
 
+  /** Whether the player is inside the cabin (kept up to date by the game view). */
+  let insideNow = false;
+  const nudge = new Nudge(() => {
+    state = { ...state, guide: dismissGuide(state.guide) };
+    persist(state);
+    showToast('Tips tucked away. The welcome binder is in the ☰ menu whenever you like.', true);
+  });
+
+  /** The guide after what the player has done so far (the same object if unchanged). */
+  const progressed = (s: GameState): GuideState =>
+    guideProgress(s.guide, {
+      firewood: s.cabin.firewood,
+      stoveLogs: s.interior.stove.logs,
+      litToday: s.interior.today.lit,
+      inside: insideNow,
+    });
+
+  /** Marks first-day steps that are now done, and shows the next nudge. */
+  const refreshGuide = (): void => {
+    const guide = progressed(state);
+    if (guide !== state.guide) {
+      state = { ...state, guide };
+      persist(state);
+    }
+    nudge.set(ui.hud.hidden ? null : currentNudge(state.guide));
+  };
+
   /** Applies a new save state: mirrors the household into the ECS and stores it. */
   const commit = (next: GameState): void => {
-    state = next;
+    state = { ...next, guide: progressed(next) };
     syncHousehold(clearing.world, state.interior, state.day, state.cabin.firewood);
     persist(state);
+    nudge.set(currentNudge(state.guide));
+  };
+
+  const openWelcomeBinder = (): void => {
+    input.setEnabled(false);
+    commit({ ...state, guide: markSeen(state.guide, 'binder') });
+    openBinder(() => input.setEnabled(true));
   };
 
   /** The companion's warm reaction to something cozy, if they can hear it. */
@@ -152,6 +194,9 @@ async function boot(): Promise<void> {
         case 'rest':
           offerRest();
           break;
+        case 'binder':
+          openWelcomeBinder();
+          break;
         case 'greet': // the greeting arrives as an ECS event (speech bubble)
         case 'none':
           break;
@@ -159,7 +204,11 @@ async function boot(): Promise<void> {
     },
   });
   const game = new GameView(world, input, clearing, runner);
-  game.onRoomChange = () => blink();
+  game.onRoomChange = (inside) => {
+    blink();
+    insideNow = inside;
+    refreshGuide();
+  };
   setupCard();
   let active: View = game;
 
@@ -202,6 +251,7 @@ async function boot(): Promise<void> {
     ui.playerName.textContent = character.name;
     showHudDay();
     ui.hud.hidden = false;
+    refreshGuide();
   };
 
   // --- Character creator -----------------------------------------------------
@@ -236,6 +286,7 @@ async function boot(): Promise<void> {
   const openCreatorScreen = (initial: CharacterConfig, editing: boolean): void => {
     input.setEnabled(false);
     ui.hud.hidden = true;
+    nudge.set(null);
     const stage = new CreatorStage(canvas, getInset);
     const handle = openCreator(ui.creator, initial, {
       onChange: (c) => stage.setCharacter(c),
@@ -256,6 +307,9 @@ async function boot(): Promise<void> {
   setupMenu((action) => {
     closeCard();
     switch (action) {
+      case 'binder':
+        openWelcomeBinder();
+        break;
       case 'edit':
         openCreatorScreen(state.character ?? defaultCharacter(), true);
         break;

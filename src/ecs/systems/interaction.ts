@@ -43,6 +43,7 @@ export type InteractOutcome =
   | { type: 'greet'; npc: Entity }
   | { type: 'calendar' }
   | { type: 'rest' }
+  | { type: 'binder' }
   | { type: 'none' };
 
 /** The player tapped `target`. Pure rules; the app applies chores to the save state. */
@@ -61,5 +62,7 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'calendar' };
     case 'rest':
       return { type: 'rest' };
+    case 'binder':
+      return { type: 'binder' };
   }
 }

@@ -1,4 +1,5 @@
-// Paper cards: the wall calendar and "turn in for the night?". Plain semantic HTML.
+// Paper cards: the wall calendar, "turn in for the night?" and the Welcome Binder.
+// Plain semantic HTML.
 
 import { DAYS_PER_SEASON } from '../systems/season';
 import type { CalendarPage, ChecklistItem } from '../systems/interior';
@@ -7,12 +8,14 @@ import { ui } from './hud';
 export interface CardAction {
   label: string;
   primary?: boolean;
+  /** Keep the card open (e.g. turning a binder page) instead of closing it first. */
+  keepOpen?: boolean;
   onClick?: () => void;
 }
 
 let onClosed: (() => void) | undefined;
 
-function el<K extends keyof HTMLElementTagNameMap>(
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
   className?: string,
@@ -30,19 +33,13 @@ export function isCardOpen(): boolean {
 export function closeCard(): void {
   if (ui.card.hidden) return;
   ui.card.hidden = true;
+  ui.card.removeAttribute('data-variant');
   const done = onClosed;
   onClosed = undefined;
   done?.();
 }
 
-/** Shows a paper card. Every action (and a tap outside the paper) closes it. */
-export function openCard(
-  title: string,
-  body: Node[],
-  actions: CardAction[],
-  onClose?: () => void,
-): void {
-  closeCard();
+function fill(title: string, body: Node[], actions: CardAction[]): void {
   ui.cardTitle.textContent = title;
   ui.cardBody.replaceChildren(...body);
   ui.cardActions.replaceChildren(
@@ -50,15 +47,38 @@ export function openCard(
       const b = el('button', a.label, a.primary ? 'primary' : undefined);
       b.type = 'button';
       b.addEventListener('click', () => {
-        closeCard();
+        if (!a.keepOpen) closeCard();
         a.onClick?.();
       });
       return b;
     }),
   );
-  onClosed = onClose;
-  ui.card.hidden = false;
   ui.cardActions.querySelector<HTMLButtonElement>('button.primary, button')?.focus();
+}
+
+/**
+ * Shows a paper card. Every action closes it unless it says `keepOpen`, and so does a
+ * tap outside the paper. `variant` styles the paper (e.g. 'binder' for ruled pages).
+ */
+export function openCard(
+  title: string,
+  body: Node[],
+  actions: CardAction[],
+  onClose?: () => void,
+  variant?: string,
+): void {
+  closeCard();
+  fill(title, body, actions);
+  onClosed = onClose;
+  if (variant) ui.card.dataset['variant'] = variant;
+  ui.card.hidden = false;
+}
+
+/** Replaces what an open card shows (turning a page), keeping it open. */
+export function turnCard(title: string, body: Node[], actions: CardAction[]): void {
+  if (ui.card.hidden) return;
+  fill(title, body, actions);
+  ui.cardBody.scrollTop = 0;
 }
 
 /** Close on a tap outside the paper, or Escape. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
+import { createGuide } from '../systems/guide';
 import { createInterior } from '../systems/interior';
 import { createInitialState } from '../systems/state';
 import {
@@ -9,10 +10,12 @@ import {
   migrateV1toV2,
   migrateV2toV3,
   migrateV3toV4,
+  migrateV4toV5,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
   type SaveV3,
+  type SaveV4,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -41,6 +44,25 @@ const v2: SaveV2 = { ...v1, version: 2, character: hazel };
 const v3: SaveV3 = {
   ...migrateV2toV3(structuredClone(v2)),
   companion: { character: createCompanion(hazel), stop: 'pine_edge' },
+};
+
+/** A Milestone 6 save on day 12: the fire is lit and a coffee brewed today. */
+const v4: SaveV4 = {
+  ...migrateV3toV4(structuredClone(v3)),
+  interior: {
+    stove: { logs: 2, lit: true },
+    dust: 0.3,
+    today: { lit: true, brewed: 1, swept: false },
+    calendarDay: 11,
+  },
+};
+
+/** A brand-new Milestone 6 player on day 1 who hasn't done anything yet. */
+const v4Fresh: SaveV4 = {
+  ...v4,
+  day: 1,
+  cabin: { condition: 35, firewood: 0 },
+  interior: createInterior(1),
 };
 
 function deepFreeze<T>(value: T): T {
@@ -108,15 +130,45 @@ describe('migration steps', () => {
     expect(out.companion).toBeNull();
   });
 
+  it('v4 → v5 keeps everything and adds a guide, marking steps clearly done', () => {
+    const out = migrateV4toV5(deepFreeze(structuredClone(v4)));
+    expect(out.schemaVersion).toBe(5);
+    expect(out.character).toEqual(hazel);
+    expect(out.companion).toEqual(v4.companion);
+    expect(out.cabin).toEqual(v4.cabin);
+    expect(out.interior).toEqual(v4.interior);
+    // Firewood stacked, days slept indoors, and the stove lit today.
+    expect(out.guide).toEqual({ dismissed: false, seenSteps: ['firewood', 'inside', 'hearth'] });
+  });
+
+  it('v4 → v5 gives a brand-new player the whole first-day guide', () => {
+    expect(migrateV4toV5(structuredClone(v4Fresh)).guide).toEqual(createGuide());
+  });
+
+  it('v4 → v5 counts any day after the first as having been inside', () => {
+    const out = migrateV4toV5({ ...structuredClone(v4Fresh), day: 3 });
+    expect(out.guide.seenSteps).toEqual(['firewood', 'inside']);
+  });
+
+  it('v4 → v5 copies the interior rather than sharing it', () => {
+    const input = structuredClone(v4);
+    const out = migrateV4toV5(input);
+    out.interior.stove.logs = 0;
+    out.interior.today.brewed = 9;
+    expect(input.interior.stove.logs).toBe(2);
+    expect(input.interior.today.brewed).toBe(1);
+  });
+
   it('never mutates its input (frozen inputs would throw)', () => {
     expect(() => migrateSave(deepFreeze(structuredClone(v1)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v2)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v3)))).not.toThrow();
+    expect(() => migrateSave(deepFreeze(structuredClone(v4)))).not.toThrow();
   });
 });
 
 describe('migrateSave', () => {
-  it('v1 → v4: keeps progress, no character or companion yet, a fresh interior', () => {
+  it('v1 → current: keeps progress, no character or companion yet, a fresh interior', () => {
     const out = migrateSave(structuredClone(v1));
     expect(out).toEqual({
       schemaVersion: SCHEMA_VERSION,
@@ -127,6 +179,8 @@ describe('migrateSave', () => {
       character: null,
       companion: null,
       interior: createInterior(12),
+      // Firewood was stacked and twelve days slept indoors: only the hearth nudge is left.
+      guide: { dismissed: false, seenSteps: ['firewood', 'inside'] },
     });
   });
 
@@ -136,21 +190,52 @@ describe('migrateSave', () => {
     expect(migrateSave(legacy)).toEqual(migrateSave(structuredClone(v1)));
   });
 
-  it('v3 → v4: keeps the companion where they were', () => {
+  it('v3 → current: keeps the companion where they were', () => {
     const out = migrateSave(structuredClone(v3));
-    expect(out?.schemaVersion).toBe(4);
+    expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
     expect(out?.companion).toEqual(v3.companion);
     expect(out?.interior).toEqual(createInterior(12));
   });
 
   it('every older version lands on the same current-version save', () => {
+    const fromV1 = migrateSave(structuredClone(v1));
     const fromV2 = migrateSave(structuredClone(v2));
     const fromV3 = migrateSave({ ...structuredClone(v3), companion: fromV2?.companion });
+    const fromV4 = migrateSave({
+      ...migrateV3toV4(structuredClone(v3)),
+      companion: fromV2?.companion ?? null,
+    });
     expect(fromV3).toEqual(fromV2);
+    expect(fromV4).toEqual(fromV2);
+    expect({ ...fromV1, character: hazel, companion: fromV2?.companion }).toEqual(fromV2);
     expect(fromV2?.schemaVersion).toBe(SCHEMA_VERSION);
   });
 
-  it('keeps the stove, dust, chores and calendar of a v4 save', () => {
+  it('v4 → current: keeps the lit stove, chores and calendar', () => {
+    const out = migrateSave(structuredClone(v4));
+    expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(out?.interior).toEqual(v4.interior);
+    expect(out?.guide.seenSteps).toEqual(['firewood', 'inside', 'hearth']);
+  });
+
+  it('keeps a dismissed guide and its seen steps', () => {
+    const saved = migrateSave(structuredClone(v4Fresh));
+    if (!saved) throw new Error('expected a save');
+    const lived = { ...saved, guide: { dismissed: true, seenSteps: ['binder', 'firewood'] } };
+    expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
+  });
+
+  it('repairs a broken guide instead of rejecting the save', () => {
+    const saved = migrateSave(structuredClone(v4Fresh));
+    const broken = {
+      ...saved,
+      guide: { dismissed: 'yes', seenSteps: ['inside', 'moon', 'inside', 3] },
+    };
+    expect(migrateSave(broken)?.guide).toEqual({ dismissed: false, seenSteps: ['inside'] });
+    expect(migrateSave({ ...saved, guide: undefined })?.guide).toEqual(createGuide());
+  });
+
+  it('keeps the stove, dust, chores and calendar of a current save', () => {
     const saved = migrateSave(structuredClone(v3));
     if (!saved) throw new Error('expected a save');
     const lived = {

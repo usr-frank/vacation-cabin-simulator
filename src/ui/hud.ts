@@ -24,9 +24,12 @@ export const ui = {
   cardTitle: byId<HTMLHeadingElement>('paper-card-title'),
   cardBody: byId<HTMLDivElement>('paper-card-body'),
   cardActions: byId<HTMLDivElement>('paper-card-actions'),
+  nudge: byId<HTMLElement>('nudge'),
+  nudgeText: byId<HTMLParagraphElement>('nudge-text'),
+  nudgeClose: byId<HTMLButtonElement>('nudge-close'),
 };
 
-export type MenuAction = 'edit' | 'new' | 'export' | 'import' | 'close';
+export type MenuAction = 'binder' | 'edit' | 'new' | 'export' | 'import' | 'close';
 
 /** Small HUD menu (top-left). */
 export function setupMenu(onAction: (action: MenuAction) => void): void {

@@ -457,3 +457,126 @@ body {
 .menu button:active {
   background: rgb(246 239 225 / 0.12);
 }
+
+/* First-day nudge: one small handwritten note under the top bar, always dismissible. */
+.nudge {
+  position: absolute;
+  top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.6rem);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: min(23rem, calc(100vw - 2rem));
+  padding: 0.2rem 0.2rem 0.2rem 0.95rem;
+  background: #f8f0dc;
+  color: #4a3222;
+  border-radius: 0.2rem;
+  box-shadow: 0 0.35rem 1.1rem rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -0.4rem) rotate(-0.8deg);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease,
+    visibility 0s linear 0.6s;
+  pointer-events: none;
+}
+
+.nudge.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0) rotate(-0.8deg);
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease;
+}
+
+/* Tucked away while a paper card is open. */
+.hud:has(.paper-card:not([hidden])) .nudge.show {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.nudge-text {
+  margin: 0;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.nudge-close {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #8a6a50;
+  font-size: 1.4rem;
+  line-height: 1;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The Welcome Binder: ruled paper, notes in two columns where there is room. */
+.paper-card[data-variant='binder'] .paper-card-sheet {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(1.6rem - 1px),
+      rgb(120 150 170 / 0.22) calc(1.6rem - 1px),
+      rgb(120 150 170 / 0.22) 1.6rem
+    ),
+    #f8f0dc;
+  border-left: 0.35rem solid #a8452f;
+  /* Wider where there is room (landscape), so a page fits without scrolling. */
+  width: min(32rem, 100%);
+}
+
+.binder-intro {
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+}
+
+.binder-notes {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.45rem 0.8rem;
+  margin: 0 0 0.6rem;
+}
+
+.binder-notes dt {
+  font-weight: 700;
+  color: #a4452a;
+}
+
+.binder-notes dd {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.binder-signoff {
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.15rem;
+  text-align: right;
+}
+
+.binder-folio {
+  margin: 0.2rem 0 0 !important;
+  font-size: 0.8rem;
+  opacity: 0.6;
+  text-align: center;
+}
+
+@media (max-width: 22rem) {
+  .binder-notes {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+  .binder-notes dd {
+    margin-bottom: 0.35rem;
+  }
+}

@@ -52,6 +52,7 @@
       </button>
       <p id="player-name" class="player-name"></p>
       <div id="menu" class="menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-action="binder">Welcome binder</button>
         <button type="button" role="menuitem" data-action="edit">Edit character</button>
         <button type="button" role="menuitem" data-action="new">New character</button>
         <button type="button" role="menuitem" data-action="export">Export save</button>
@@ -64,6 +65,12 @@
         <span class="speech-text"></span>
       </div>
       <p id="toast" class="toast" role="status" aria-live="polite"></p>
+      <aside id="nudge" class="nudge" aria-live="polite">
+        <p id="nudge-text" class="nudge-text"></p>
+        <button id="nudge-close" class="nudge-close" type="button" aria-label="No more tips">
+          <span aria-hidden="true">×</span>
+        </button>
+      </aside>
       <section
         id="paper-card"
         class="paper-card"

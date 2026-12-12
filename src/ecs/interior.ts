@@ -4,7 +4,7 @@
 
 import type { InteriorState } from '../systems/interior';
 import { stoveHeat } from '../systems/interior';
-import { CALENDAR_Y, insideCabin, PROPS, WOODPILE } from '../systems/layout';
+import { CALENDAR_Y, COUNTER_TOP, insideCabin, PROPS, WOODPILE } from '../systems/layout';
 import type { PropId } from '../systems/props';
 import { transformAt, type ClearingWorld, type InteractAction } from './components';
 import type { Entity } from './world';
@@ -55,6 +55,7 @@ const DEFS: Record<PropId, PropDef> = {
   },
   calendar: { label: 'wall calendar', reach: 2.2, action: { type: 'calendar' }, ...PROPS.calendar },
   bed: { label: 'bed', reach: 2.0, action: { type: 'rest' }, ...PROPS.bed },
+  binder: { label: 'welcome binder', reach: 2.0, action: { type: 'binder' }, ...PROPS.binder },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -65,6 +66,7 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   broom: 1.0,
   calendar: CALENDAR_Y,
   bed: 0.7,
+  binder: COUNTER_TOP + 0.03,
 };
 
 /** Spawns every prop, with its household state from the save. */

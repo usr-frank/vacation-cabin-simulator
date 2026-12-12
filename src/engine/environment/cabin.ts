@@ -28,8 +28,11 @@ import {
 
 export const CABIN_ASSET = 'cabin.glb';
 const GLOW = '#ffb45e';
-/** How far the door swings open (radians, inwards). */
-const DOOR_SWING = 1.45;
+/**
+ * How far the door swings open (radians, inwards): almost flat against the inside of
+ * the front wall, so the open leaf never fills the side of the view on stepping in.
+ */
+const DOOR_SWING = 2.85;
 /** Door hinge, cabin-local (left jamb, middle of the wall). */
 const HINGE = { x: -0.58, z: 3.44 };
 
@@ -203,7 +206,7 @@ export function addCabin(scene: Scene): Cabin {
       lantern.intensity = 5 + flicker;
       lamp.intensity = (0.6 + 2.4 * indoors) * (1 + flicker * 0.04);
       // The door eases open as someone walks up, and swings shut behind them.
-      swing += (doorOpen - swing) * (1 - Math.exp(-(doorOpen > swing ? 6 : 2.5) * dt));
+      swing += (doorOpen - swing) * (1 - Math.exp(-(doorOpen > swing ? 3.2 : 2.2) * dt));
       if (door) door.rotation.y = swing * DOOR_SWING;
     },
   };

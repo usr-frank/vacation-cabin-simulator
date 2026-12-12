@@ -21,26 +21,22 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 6, Enterable Cabin Interior + Analog Chores.**
+> **Status: Milestone 7A, Welcome Binder + First-Day Guide.**
 >
-> - Walk up the porch and the door swings open. Step through and the camera
->   settles inside the room, under the sloped ceiling, so it never clips a wall
->   on a phone screen.
-> - Inside: a woodstove, a pour-over coffee station, a broom and rag rug, a wall
->   calendar and a bed. Tap them up close.
-> - Stack firewood at the woodpile, then light and stoke the stove: a warm fire
->   light, a glowing window, chimney smoke and a soft crackle.
-> - Brew a pour-over (steam, a handwritten toast), sweep the pine needles off the
->   floorboards, and read the wall calendar. Nothing is timed: a day passes only
->   when you sleep in the bed.
-> - Your companion sometimes comes in to warm up by the stove or look around, and
->   says something kind when the fire is lit or the coffee is poured.
-> - Saves are now version 4 and remember the stove, the day's chores and the
->   calendar.
+> - A **Welcome Binder** waits on the coffee counter (and in the **☰** menu): four
+>   short paper pages, _Getting around_, _Around the clearing_, _Inside the cabin_
+>   and _Take your time_.
+> - New players get one gentle paper note at a time (stack firewood → step inside →
+>   light the stove or open the binder). Each fades away once done, and **×** tucks
+>   them away for good.
+> - The front door now swings wide against the wall, so it no longer fills the side
+>   of the view as you step in.
+> - Saves are now version 5 and remember the guide.
 >
-> **Earlier milestones:** a Blender-built A-frame cabin and clearing, the
-> character creator, a companion who strolls the clearing, an entity-component
-> architecture and versioned saves.
+> **Earlier milestones:** an enterable cabin with a woodstove, pour-over coffee,
+> sweeping, a wall calendar and a bed (M6); a Blender-built A-frame cabin and
+> clearing; the character creator; a companion who strolls the clearing; an
+> entity-component architecture and versioned saves.
 
 ## The cabin interior
 
@@ -60,6 +56,8 @@ upgrades.
   floorboards. They drift back a little each day.
 - **Wall calendar:** tap it for a paper card with the current day and season, the
   day's small checklist, and past days crossed off.
+- **Welcome Binder:** on the near end of the coffee counter. Tap it to page through
+  the controls and the cozy loop. It's also in the **☰** menu.
 - **Bed:** "Sleep until morning" ends the day. The stove goes out, a little dust
   returns, and the day's chores reset.
 - **Assets:** the cabin and interior props are Draco `.glb` files
@@ -160,15 +158,15 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 
 ## Controls
 
-| Action   | Touch                            | Desktop             |
-| -------- | -------------------------------- | ------------------- |
-| Move     | Floating thumbstick (left half)  | `WASD` / arrow keys |
-| Porch    | Walk up the front steps          | Same                |
-| Camera   | Drag on the right half (orbit)   | Click and drag      |
-| Interact | Tap a glowing object up close    | Click it up close   |
-| Go in    | Walk through the porch door      | Same                |
-| Say hi   | Walk up to or tap your companion | Same                |
-| Menu     | **☰** button, top left          | Same                |
+| Action   | Touch                                              | Desktop             |
+| -------- | -------------------------------------------------- | ------------------- |
+| Move     | Floating thumbstick (left half)                    | `WASD` / arrow keys |
+| Porch    | Walk up the front steps                            | Same                |
+| Camera   | Drag on the right half (orbit)                     | Click and drag      |
+| Interact | Tap a glowing object up close                      | Click it up close   |
+| Go in    | Walk through the porch door                        | Same                |
+| Say hi   | Walk up to or tap your companion                   | Same                |
+| Menu     | **☰** button, top left (binder, character, saves) | Same                |
 
 ## Architecture
 
@@ -192,12 +190,13 @@ serialize cleanly:
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 4.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 5.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
   - v3 (adds your companion)
   - v4 (adds the stove, daily chores and calendar day)
+  - v5 (adds the first-day guide: nudges done or dismissed)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -308,7 +307,7 @@ Draco; the script then stops and prints a one-line
 ```
 
 This writes `public/assets/props/interior.glb`: the woodstove, coffee station,
-broom, rag rug and wall calendar, with one shared 512² baked atlas and named
+broom, rag rug, Welcome Binder and wall calendar, with one shared 512² baked atlas and named
 markers (`FireOrigin`, `SteamOrigin`) that the game attaches the fire light and
 steam to. It reuses the cabin script's materials and baking helpers, so run it
 from the repo root. The same Draco notes as above apply.

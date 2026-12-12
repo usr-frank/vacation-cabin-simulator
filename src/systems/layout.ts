@@ -72,11 +72,14 @@ const at = (x: number, z: number, rotation = 0): Placement => ({
 export const PROPS = {
   stove: at(1.85, -1.0, -Math.PI / 2), // against the right knee wall, by the chimney
   coffee: at(-1.98, -0.9, Math.PI / 2), // counter against the left knee wall
-  broom: at(-1.05, 3.22, Math.PI), // leaning by the door, with the rag rug in the room
+  broom: at(1.05, 3.22, Math.PI), // leaning by the door (the side it doesn't swing to)
   rug: at(0.0, 0.75, 0),
   calendar: at(1.45, -3.36, 0), // on the back wall above the dresser
   bed: at(-1.42, -2.88, 0), // built into cabin.glb
+  binder: at(-2.02, -0.5, Math.PI / 2), // the Welcome Binder, on the near end of the counter
 } as const;
+/** Height of the coffee counter top (the binder lies on it). */
+export const COUNTER_TOP = 0.91;
 /** Height of the calendar's centre on the back wall. */
 export const CALENDAR_Y = FLOOR + 1.6;
 

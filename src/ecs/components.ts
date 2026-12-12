@@ -63,7 +63,9 @@ export type InteractAction =
   /** Read (and tear) the wall calendar. */
   | { type: 'calendar' }
   /** Turn in for the night: the next day starts. */
-  | { type: 'rest' };
+  | { type: 'rest' }
+  /** Open the Welcome Binder (the new-player guide). */
+  | { type: 'binder' };
 
 /** Something the player can tap when within `reach` metres (measured to its Transform). */
 export interface Interactable {
