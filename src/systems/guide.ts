@@ -113,17 +113,18 @@ export const BINDER_PAGES: readonly BinderPage[] = [
       ['Woodpile', 'Beside the porch. Each tap stacks a log for the stove.'],
       ['Your companion', 'They wander as they please. Walk up or tap them to say hello.'],
       ['The door', 'It swings open as you walk up the porch. Step through to come in.'],
+      ['Rocking chair', 'On the porch. Tap to sit a while; move or tap Stand up to get up.'],
     ],
   },
   {
     title: 'Inside the cabin',
     intro: 'A few small things make the place feel like home.',
     notes: [
-      ['Woodstove', 'Tap to lay a log, again to light it, again to stoke it.'],
-      ['Pour-over', 'Brew a fresh mug whenever you like.'],
+      ['Woodstove', 'Tap to lay a log, light it and stoke it. Then cook supper in the skillet.'],
+      ['Pour-over', 'Brew a mug, then sip it slowly on the porch or by the stove.'],
+      ['Lamps & radio', 'Light a lamp as evening falls. Turn the radio dial for music.'],
       ['Broom', 'Sweep the pine needles back out the door.'],
-      ['Wall calendar', 'Today’s page, and a short, gentle list.'],
-      ['Bed', 'Sleep when you are ready for tomorrow.'],
+      ['Calendar & bed', 'Today’s page on the wall. Sleep when you are ready for tomorrow.'],
     ],
   },
   {

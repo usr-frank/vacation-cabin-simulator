@@ -21,22 +21,24 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 7B, Eat, Drink & Unwind.**
+> **Status: Milestone 8A, Radio & Lamplight.**
 >
-> - A **cast-iron skillet** sits on the woodstove. Once the fire is lit, tap it to
->   cook a simple supper: it sizzles, steams and leaves a little paper note. On a
->   cold stove it gently suggests lighting the fire first.
-> - The **porch rocking chair** is yours to sit in: tap it, settle into a slow
->   rock with a soft creak while the camera eases out toward the pines. Move, or
->   tap **Stand up**, to get up.
-> - Brewed a pour-over today? Out on the porch or warm by the stove, a **Sip your
->   coffee** paper tag appears for a slow moment with the mug.
-> - **Turning in** now shows a short, warm recap of the day's rituals. Nothing is
->   ever counted against you.
-> - Your companion notices a good supper, a mug of coffee and the rocking chair.
-> - Saves are now version 6 and remember today's rituals.
+> - An old **walnut radio with a record deck** sits on the dresser. Tap it to
+>   cycle through the folk hour, a spinning record and the weather report, then
+>   back to quiet. Everything you hear is played live by the browser, with no
+>   recordings and a soft burst of static as you tune.
+> - **Kerosene lamps:** the table lamp inside and the lantern by the porch door.
+>   Tap to light or put them out. Each one has a small, flickering flame and a
+>   warm pool of light.
+> - **Dusk follows your day, not a clock.** Once supper is done the sky slowly
+>   turns peach and indigo. Your companion may suggest lighting the lamps, and
+>   lighting one at dusk leaves a little paper note.
+> - The bedtime recap remembers the radio and the lamplight.
+> - Saves are now version 7 and remember the lamps and the radio.
 >
-> **Earlier milestones:** the Welcome Binder and first-day paper nudges (M7A); an
+> **Earlier milestones:** a skillet supper, a porch sip of coffee, the rocking
+> chair and a bedtime recap (M7B); the Welcome Binder and first-day paper nudges
+> (M7A); an
 > enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
 > and a bed (M6); a Blender-built A-frame cabin and clearing; the character
 > creator; a companion who strolls the clearing; an entity-component
@@ -62,6 +64,13 @@ upgrades.
 - **Pour-over coffee:** a fresh mug, with gentle steam and a paper-styled toast.
   Afterwards, on the porch or by the stove, **Sip your coffee** raises the mug for
   a slow sip.
+- **Radio and record deck:** on the dresser. Each tap moves the dial: folk hour,
+  record, weather report, off. The dial glows while it plays and the record
+  spins at 33⅓. The music is procedural Web Audio, filtered like a small
+  speaker, and fades as you walk away or step outside.
+- **Kerosene lamps:** a table lamp inside and a lantern by the door, both unlit
+  until you tap them. Lit, they flicker and throw warm light. After supper the
+  sky turns to dusk, which is the moment they're meant for.
 - **Broom and rag rug:** sweeping clears the pine needles scattered on the
   floorboards. They drift back a little each day.
 - **Wall calendar:** tap it for a paper card with the current day and season, the
@@ -69,9 +78,10 @@ upgrades.
 - **Welcome Binder:** on the near end of the coffee counter. Tap it to page through
   the controls and the cozy loop. It's also in the **☰** menu.
 - **Bed:** the card lists a few warm lines about the day (the fire, coffee,
-  supper, sweeping, the rocking chair; or "A quiet day. Those are good too.").
+  supper, sweeping, the rocking chair, the radio, the lamps; or "A quiet day. Those are good too.").
   "Sleep until morning" ends the day. The stove goes out, a little dust returns,
-  and the day's chores and rituals reset.
+  and the day's chores and rituals reset. The lamps are out
+  and the radio is quiet again by morning.
 - **Assets:** the cabin and interior props are Draco `.glb` files
   (`cabin.glb`, `props/interior.glb`). The props share one 512² baked
   colour and normal atlas. If they are missing, procedural stand-ins appear.
@@ -178,6 +188,8 @@ tones, hair silhouettes and fabric textures stand out on a phone screen.
 | Camera   | Drag on the right half (orbit)                     | Click and drag      |
 | Interact | Tap a glowing object up close                      | Click it up close   |
 | Sit      | Tap the porch rocking chair; move or **Stand up**  | Same                |
+| Radio    | Tap the radio to change station                    | Same                |
+| Lamps    | Tap a lamp or the porch lantern                    | Same                |
 | Go in    | Walk through the porch door                        | Same                |
 | Say hi   | Walk up to or tap your companion                   | Same                |
 | Menu     | **☰** button, top left (binder, character, saves) | Same                |
@@ -192,20 +204,23 @@ serialize cleanly:
   - Entities are numbers, and components are plain data: `Transform`, `Mover`,
     `Body`, colliders, `Interactable`, `Appearance`, `NpcLoop`, `Seated`,
     `Sipping`, and the household's `Prop`, `Hearth`, `Brewer`, `Skillet` and
-    `Dust`. Today's chores and rituals are mirrored into a resource.
+    `Dust`. Today's chores and rituals, the lamps and the radio station are mirrored
+    into resources.
   - Systems run at a fixed 60 Hz step, in order: clock → hearth → player control
     → companion → movement → collision → interaction.
   - Randomness is seeded, so a run can be reproduced in tests.
   - The player, the companion, the woodpile, the stove and the other props, and
     every cabin, tree and stump collider are entities.
 - **Household state** (`src/systems/interior.ts`, `chores.ts`) is pure: reducers
-  take the save and return the next one (stove, dust, today's chores, calendar).
+  take the save and return the next one (stove, dust, today's chores, calendar,
+  lamps, radio). Dusk is derived from the day itself (after supper), never from
+  the wall clock.
   After each change the game mirrors it into ECS components, and views only read
   those.
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 6.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 7.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
@@ -213,6 +228,7 @@ serialize cleanly:
   - v4 (adds the stove, daily chores and calendar day)
   - v5 (adds the first-day guide: nudges done or dismissed)
   - v6 (adds today's rituals: a skillet supper, a sip of coffee, the rocking chair)
+  - v7 (adds the kerosene lamps and the radio station, plus two rituals)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -225,7 +241,7 @@ serialize cleanly:
 
 - [Three.js](https://threejs.org/) `WebGPURenderer` (falls back to WebGL 2 on its own)
 - TypeScript (strict) + [Vite](https://vite.dev/) + [Vitest](https://vitest.dev/)
-- Web Audio API for procedural ambience (wind, fire crackle, skillet sizzle, chair creak)
+- Web Audio API for procedural ambience (wind, fire crackle, skillet sizzle, chair creak) and a procedural radio (folk, record, weather)
 - IndexedDB for saves
 
 ## Getting started
@@ -325,9 +341,11 @@ Draco; the script then stops and prints a one-line
 ```
 
 This writes `public/assets/props/interior.glb`: the woodstove, cast-iron
-skillet, coffee station, broom, rag rug, Welcome Binder and wall calendar, with
-one shared 512² baked atlas and named markers (`FireOrigin`, `SteamOrigin`,
-`SizzleOrigin`) that the game attaches the fire light and steam to. It reuses the cabin script's materials and baking helpers, so run it
+skillet, radio with record deck, coffee station, broom, rag rug, Welcome Binder
+and wall calendar, with one shared 512² baked atlas and named markers
+(`FireOrigin`, `SteamOrigin`, `SizzleOrigin`) that the game attaches the fire
+light and steam to. The radio's `DialGlow` and `RadioRecord` are their own
+nodes, so the dial can glow and the record can spin about its spindle. It reuses the cabin script's materials and baking helpers, so run it
 from the repo root. The same Draco notes as above apply.
 
 ### Rebuild the character parts

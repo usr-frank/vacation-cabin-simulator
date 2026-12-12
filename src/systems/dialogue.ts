@@ -49,6 +49,12 @@ const AT_STOP: Record<NpcStopId, readonly string[]> = {
   ],
 };
 
+/** Once evening has settled in and the lamps are still dark, a gentle suggestion. */
+const DUSK: readonly string[] = [
+  'It’s getting dusky. Shall we light the lamps?',
+  'Evening already. A lamp would be lovely about now.',
+];
+
 /** By a cold stove, the companion gently suggests a fire instead. */
 const COLD_STOVE: readonly string[] = [
   'Chilly in here. Shall we light the stove?',
@@ -74,6 +80,15 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
     'Crispy potatoes! You know the way to my heart.',
   ],
   sip: ['That looks like a good mug. Take your time.', 'Coffee and quiet. My favourite pair.'],
+  lamp: [
+    'Lamplight! Everything looks softer already.',
+    'That little flame makes it feel like evening.',
+  ],
+  radio: [
+    'Ooh, turn it up a little. I love this one.',
+    'Music in the cabin. Now that’s cozy.',
+    'Is that the weather? Sounds like a lovely night.',
+  ],
   rocking: [
     'Rock away. The pines aren’t going anywhere.',
     'That old chair suits you.',
@@ -93,8 +108,17 @@ export function reactionLine(reason: ReactionReason, index: number): string {
   return list[index % list.length] ?? 'Lovely.';
 }
 
-/** Alternates stop-specific and general lines, cycling deterministically. */
-export function greetingLine(stop: NpcStopId, index: number, fireLit = false): string {
+/**
+ * Alternates stop-specific and general lines, cycling deterministically. At dusk with
+ * every lamp still dark, the general line becomes a gentle suggestion to light one.
+ */
+export function greetingLine(
+  stop: NpcStopId,
+  index: number,
+  fireLit = false,
+  lampsWanted = false,
+): string {
+  if (lampsWanted && index % 2 === 1) return DUSK[Math.floor(index / 2) % DUSK.length] ?? 'Hi!';
   const local = stop === 'stove_warmup' && !fireLit ? COLD_STOVE : AT_STOP[stop];
   const list = index % 2 === 0 ? local : GENERAL;
   return list[Math.floor(index / 2) % list.length] ?? GENERAL[0] ?? 'Hi!';

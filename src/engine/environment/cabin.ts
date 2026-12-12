@@ -1,6 +1,8 @@
 import {
   BoxGeometry,
   Color,
+  ConeGeometry,
+  MeshBasicMaterial,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -14,6 +16,7 @@ import {
   type Object3D,
   type Scene,
 } from 'three/webgpu';
+import type { Lamps } from '../../systems/interior';
 import { loadModel } from '../assets';
 import { disposeObject } from '../disposal';
 import {
@@ -49,20 +52,34 @@ export interface Cabin {
   readonly ready: Promise<void>;
   /** The porch rocking chair (a tap target; it rocks while someone sits in it). */
   readonly rocker: Object3D | undefined;
-  /**
-   * @param doorOpen 0 (shut) – 1 (open): the door eases toward it.
-   * @param indoors 0 (player outside) – 1 (inside): the room lamp brightens.
-   * @param rock the rocking chair's tilt, radians (+ leans back).
-   * @param glow highlight on the rocking chair (0 – about 0.4).
-   */
-  update(
-    time: number,
-    dt: number,
-    doorOpen: number,
-    indoors: number,
-    rock?: number,
-    glow?: number,
-  ): void;
+  update(time: number, dt: number, view: CabinView): void;
+}
+
+/** What the cabin shows this frame. */
+export interface CabinView {
+  /** 0 (shut) – 1 (open): the door eases toward it. */
+  doorOpen: number;
+  /** 0 (player outside) – 1 (inside): the room lamp reads brighter from inside. */
+  indoors: number;
+  /** The rocking chair's tilt, radians (+ leans back). */
+  rock: number;
+  /** Highlight on the rocking chair (0 – about 0.4). */
+  chairGlow: number;
+  /** Which kerosene lamps are lit. */
+  lamps: Lamps;
+  /** 0 afternoon – 1 dusk: lamplight carries further in the evening. */
+  dusk: number;
+}
+
+/** A small teardrop of flame for a kerosene lamp (shown while it is lit). */
+function flame(): Mesh {
+  const mesh = new Mesh(
+    new ConeGeometry(0.014, 0.05, 8),
+    new MeshBasicMaterial({ color: '#ffcf7a' }),
+  );
+  mesh.name = 'LampFlame';
+  mesh.visible = false;
+  return mesh;
 }
 
 /** A simple rocking chair for the greybox (the Blender one replaces it). */
@@ -249,13 +266,21 @@ export function addCabin(scene: Scene): Cabin {
   rockerMats = ownMaterials(rocker);
 
   const chimneyTop = new Vector3(CHIMNEY_TOP.x, CHIMNEY_TOP.y, CHIMNEY_TOP.z);
-  const lantern = new PointLight('#ffb35c', 5, 10, 2);
+  // Kerosene lamps, lit by hand: the porch lantern by the door, and the lamp on the
+  // side table inside (no shadows: cheap; dimmed while the player is outside so it
+  // doesn't glow through the walls). Each shows a little flame while lit.
+  const lantern = new PointLight('#ffb35c', 0, 10, 2);
   lantern.position.set(LANTERN.x, LANTERN.y, LANTERN.z);
-  // The kerosene lamp on the side table: the room's soft, always-on light. No shadows
-  // (cheap); dimmed while the player is outside so it doesn't glow through the walls.
   const lamp = new PointLight('#ffc27a', 0, 7, 1.6);
   lamp.position.set(INTERIOR_LAMP.x, INTERIOR_LAMP.y, INTERIOR_LAMP.z);
-  scene.add(lantern, lamp);
+  const lanternFlame = flame();
+  const lampFlame = flame();
+  const placeFlames = (): void => {
+    lanternFlame.position.copy(lantern.position).y -= 0.04;
+    lampFlame.position.copy(lamp.position).y -= 0.1;
+  };
+  placeFlames();
+  scene.add(lantern, lamp, lanternFlame, lampFlame);
 
   const cabin = {
     source: 'greybox' as Cabin['source'],
@@ -264,11 +289,17 @@ export function addCabin(scene: Scene): Cabin {
     get rocker() {
       return rocker;
     },
-    update(time: number, dt: number, doorOpen: number, indoors: number, rock = 0, glow = 0) {
+    update(time: number, dt: number, view: CabinView) {
+      const { doorOpen, indoors, rock, chairGlow: glow, lamps, dusk } = view;
       // Soft candle-like flicker.
       const flicker = Math.sin(time * 13.1) * 0.35 + Math.sin(time * 7.7 + 1.3) * 0.25;
-      lantern.intensity = 5 + flicker;
-      lamp.intensity = (0.6 + 2.4 * indoors) * (1 + flicker * 0.04);
+      lantern.intensity = lamps.porch ? (5 + 1.5 * dusk + flicker) * (1 - 0.5 * indoors) : 0;
+      lamp.intensity = lamps.table ? (0.8 + 2.6 * indoors + 0.4 * dusk) * (1 + flicker * 0.04) : 0;
+      lanternFlame.visible = lamps.porch;
+      lampFlame.visible = lamps.table;
+      const lick = 1 + flicker * 0.15;
+      lanternFlame.scale.set(1, lick, 1);
+      lampFlame.scale.set(1, lick, 1);
       // The door eases open as someone walks up, and swings shut behind them.
       swing += (doorOpen - swing) * (1 - Math.exp(-(doorOpen > swing ? 3.2 : 2.2) * dt));
       if (door) door.rotation.y = swing * DOOR_SWING;
@@ -287,6 +318,7 @@ export function addCabin(scene: Scene): Cabin {
     model.getObjectByName('ChimneyTop')?.getWorldPosition(chimneyTop);
     model.getObjectByName('Lantern')?.getWorldPosition(lantern.position);
     model.getObjectByName('InteriorLamp')?.getWorldPosition(lamp.position);
+    placeFlames();
     disposeObject(current);
     current = model;
     door = model.getObjectByName('Door');

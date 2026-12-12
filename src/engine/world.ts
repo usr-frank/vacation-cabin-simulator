@@ -15,6 +15,7 @@ import {
 } from 'three/webgpu';
 import type { CircleCollider } from '../ecs/components';
 import { CABIN_BOUNDS, STUMP, WOODPILE } from '../systems/layout';
+import type { Lamps } from '../systems/interior';
 import type { PropId } from '../systems/props';
 import { disposeObject, ResourceBag } from './disposal';
 import { addCabin, type Cabin } from './environment/cabin';
@@ -34,6 +35,10 @@ export interface WorldView extends InteriorView {
   doorOpen: number;
   /** The porch rocking chair's tilt, radians (+ leans back; 0 when empty). */
   rock: number;
+  /** Which kerosene lamps are lit. */
+  lamps: Lamps;
+  /** Evening has settled in (supper is cooked): the sky eases toward dusk. */
+  dusk: boolean;
 }
 
 /**
@@ -151,6 +156,7 @@ export function createWorld(): World {
   const black = new Color('#000000');
   const c = CABIN_BOUNDS;
   const props: Partial<Record<PropId, Object3D>> = { woodpile };
+  let duskLevel = 0;
   const syncProps = (): void => {
     Object.assign(props, interior.objects);
     if (cabin.rocker) props.rocker = cabin.rocker;
@@ -170,8 +176,18 @@ export function createWorld(): World {
     ],
     update(focus, time, dt, view) {
       sky.follow(focus);
+      // Dusk eases in over several seconds once evening settles (and out by morning).
+      duskLevel += ((view.dusk ? 1 : 0) - duskLevel) * (1 - Math.exp(-0.35 * dt));
+      sky.setDusk(duskLevel);
       const chairGlow = view.highlight === 'rocker' ? 0.14 + 0.08 * Math.sin(time * 3) : 0;
-      cabin.update(time, dt, view.doorOpen, view.indoors, view.rock, chairGlow);
+      cabin.update(time, dt, {
+        doorOpen: view.doorOpen,
+        indoors: view.indoors,
+        rock: view.rock,
+        chairGlow,
+        lamps: view.lamps,
+        dusk: duskLevel,
+      });
       interior.update(time, view, view.highlight);
       updateSmoke(time, cabin.chimneyTop, view.heat);
       logs.count = ROUNDS + Math.min(STACK, Math.max(0, Math.floor(view.firewood)));

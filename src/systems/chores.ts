@@ -11,9 +11,14 @@ import {
   sitRockingChair,
   sweep,
   tearCalendar,
+  tendLamp,
   tendStove,
+  tuneRadio,
   type InteriorState,
+  type LampId,
+  type LampOutcome,
   type MealOutcome,
+  type RadioStation,
   type SipOutcome,
   type StoveOutcome,
 } from './interior';
@@ -26,10 +31,14 @@ export type ChoreId =
   | 'sweep-floor'
   | 'cook-meal'
   | 'sip-coffee'
-  | 'sit-rocker';
+  | 'sit-rocker'
+  | 'lamp-table'
+  | 'lamp-porch'
+  | 'tune-radio';
 
 /** Something the rest of the cabin (the companion, sounds) may react to. */
-export type ChoreEffect = 'fire-lit' | 'stoked' | 'coffee' | 'swept' | 'meal' | 'sip' | 'rocking';
+export type ChoreEffect =
+  'fire-lit' | 'stoked' | 'coffee' | 'swept' | 'meal' | 'sip' | 'rocking' | 'lamp' | 'radio';
 
 export interface ChoreResult {
   state: GameState;
@@ -67,6 +76,26 @@ const SIP_COPY: Record<SipOutcome, string> = {
   sipped: 'You wrap both hands round the mug and sip slowly. Nowhere to be.',
   'no-coffee': 'The mug is empty. Brew a pour-over at the counter first.',
   savoured: 'You already took your time over a cup today. Another one is always welcome.',
+};
+
+const LAMP_COPY: Record<LampOutcome, string> = {
+  'lit-at-dusk':
+    'You trim the wick and strike a match. A soft pool of lamplight as the evening settles in.',
+  lit: 'You light the lamp. It glows softly, even with daylight still about.',
+  out: 'You turn the wick down. The flame dips and goes out with a curl of smoke.',
+};
+
+const RADIO_COPY: Record<RadioStation, string> = {
+  folk: 'Static, then the dial finds the folk hour: a fiddle and a guitar, a little crackly.',
+  record: 'You lower the needle on a piano record. A warm hiss, then slow chords.',
+  weather:
+    'A calm voice reads the weather: clear and mild tonight, a light breeze in the pines, stars later on.',
+  off: 'You switch the radio off. Just the pines and the fire now.',
+};
+
+const LAMP_OF: Record<'lamp-table' | 'lamp-porch', LampId> = {
+  'lamp-table': 'table',
+  'lamp-porch': 'porch',
 };
 
 function withInterior(state: GameState, interior: InteriorState): GameState {
@@ -136,6 +165,26 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
         paper: r.outcome === 'sipped',
       };
       if (r.outcome === 'sipped') result.effect = 'sip';
+      return result;
+    }
+    case 'lamp-table':
+    case 'lamp-porch': {
+      const r = tendLamp(state.interior, LAMP_OF[chore]);
+      const result: ChoreResult = {
+        state: withInterior(state, r.interior),
+        message: LAMP_COPY[r.outcome],
+        paper: r.outcome === 'lit-at-dusk',
+      };
+      if (r.outcome !== 'out') result.effect = 'lamp';
+      return result;
+    }
+    case 'tune-radio': {
+      const interior = tuneRadio(state.interior);
+      const result: ChoreResult = {
+        state: withInterior(state, interior),
+        message: RADIO_COPY[interior.radio],
+      };
+      if (interior.radio !== 'off') result.effect = 'radio';
       return result;
     }
     case 'sit-rocker': {

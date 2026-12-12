@@ -1,9 +1,11 @@
-// The cabin's daily household: the woodstove, pour-over coffee, sweeping and the
-// wall calendar. Pure, serializable rules (no Three.js, no DOM). chores.ts turns a
+// The cabin's daily household: the woodstove, pour-over coffee, sweeping, the
+// wall calendar, the kerosene lamps and the radio. Pure, serializable rules (no Three.js, no DOM). chores.ts turns a
 // tap into one of these; src/ecs/interior.ts mirrors the result into the simulation.
 //
 // Nothing here runs on a clock: the fire stays lit until morning, dust settles
 // overnight, and a new day only starts when the player turns in for the night.
+// Even dusk follows the day's rituals rather than a timer: evening settles in once
+// supper is cooked.
 
 import { DAYS_PER_SEASON, seasonOf, type Season } from './season';
 
@@ -34,7 +36,20 @@ export interface DailyChores {
   sippedPorchCoffee: boolean;
   /** Sat a while in the porch rocking chair. */
   satRockingChair: boolean;
+  /** Lit a kerosene lamp once evening had settled in. */
+  litLampsAtDusk: boolean;
+  /** Played a record or tuned the FM radio. */
+  playedRadio: boolean;
 }
+
+/** The kerosene lamps: one on the side table inside, the lantern by the front door. */
+export const LAMP_IDS = ['table', 'porch'] as const;
+export type LampId = (typeof LAMP_IDS)[number];
+export type Lamps = Record<LampId, boolean>;
+
+/** What the radio-phonograph plays: an FM station, a record, or nothing. */
+export const RADIO_STATIONS = ['off', 'folk', 'record', 'weather'] as const;
+export type RadioStation = (typeof RADIO_STATIONS)[number];
 
 /** A fresh morning's list: nothing done yet. */
 export function freshDay(): DailyChores {
@@ -45,6 +60,8 @@ export function freshDay(): DailyChores {
     ate: false,
     sippedPorchCoffee: false,
     satRockingChair: false,
+    litLampsAtDusk: false,
+    playedRadio: false,
   };
 }
 
@@ -55,6 +72,10 @@ export interface InteriorState {
   today: DailyChores;
   /** The day the wall calendar shows: behind `day` until yesterday's page is torn off. */
   calendarDay: number;
+  /** Which kerosene lamps are lit (they burn down overnight). */
+  lamps: Lamps;
+  /** What the radio is playing (switched off at bedtime). */
+  radio: RadioStation;
 }
 
 export function createInterior(day: number): InteriorState {
@@ -63,6 +84,8 @@ export function createInterior(day: number): InteriorState {
     dust: START_DUST,
     today: freshDay(),
     calendarDay: day,
+    lamps: { table: false, porch: false },
+    radio: 'off',
   };
 }
 
@@ -175,19 +198,65 @@ export function dayRecap(today: DailyChores): string[] {
   if (today.ate) lines.push('You cooked a skillet supper on the stove.');
   if (today.swept) lines.push('The floorboards are swept clean.');
   if (today.satRockingChair) lines.push('You rocked a while on the porch, watching the pines.');
+  if (today.playedRadio) lines.push('Music drifted from the old radio.');
+  if (today.litLampsAtDusk) lines.push('You lit the lamps as the evening settled in.');
   if (lines.length === 0) lines.push('A quiet day. Those are good too.');
   return lines;
 }
 
+// --- Dusk, lamps and the radio ---------------------------------------------------
+
+/** Evening settles in once supper is cooked: no clock, just the shape of the day. */
+export function isDusk(today: DailyChores): boolean {
+  return today.ate;
+}
+
+export type LampOutcome = 'lit' | 'lit-at-dusk' | 'out';
+
+/** Light a kerosene lamp (trim the wick, strike a match), or turn it down again. */
+export function tendLamp(
+  interior: InteriorState,
+  id: LampId,
+): { interior: InteriorState; outcome: LampOutcome } {
+  if (interior.lamps[id]) {
+    return { interior: { ...interior, lamps: { ...interior.lamps, [id]: false } }, outcome: 'out' };
+  }
+  const dusk = isDusk(interior.today);
+  return {
+    interior: {
+      ...interior,
+      lamps: { ...interior.lamps, [id]: true },
+      today: dusk ? { ...interior.today, litLampsAtDusk: true } : interior.today,
+    },
+    outcome: dusk ? 'lit-at-dusk' : 'lit',
+  };
+}
+
+/** Turn the dial: off → the folk hour → a piano record → the weather → off. */
+export function tuneRadio(interior: InteriorState): InteriorState {
+  const i = RADIO_STATIONS.indexOf(interior.radio);
+  const radio = RADIO_STATIONS[(i + 1) % RADIO_STATIONS.length] ?? 'off';
+  return {
+    ...interior,
+    radio,
+    today: radio === 'off' ? interior.today : { ...interior.today, playedRadio: true },
+  };
+}
+
 // --- Days and the wall calendar ------------------------------------------------
 
-/** Overnight: the fire burns down to ash, a little dust settles, and the chores reset. */
+/**
+ * Overnight: the fire burns down to ash, the lamps burn out, the radio is switched
+ * off, a little dust settles, and the chores reset.
+ */
 export function overnight(interior: InteriorState): InteriorState {
   return {
     stove: { logs: 0, lit: false },
     dust: Math.min(1, interior.dust + DUST_PER_DAY),
     today: freshDay(),
     calendarDay: interior.calendarDay,
+    lamps: { table: false, porch: false },
+    radio: 'off',
   };
 }
 
@@ -245,6 +314,8 @@ export function sanitizeInterior(raw: unknown, day: number): InteriorState {
   if (!isObject(raw)) return fresh;
   const stove = isObject(raw['stove']) ? raw['stove'] : {};
   const today = isObject(raw['today']) ? raw['today'] : {};
+  const lamps = isObject(raw['lamps']) ? raw['lamps'] : {};
+  const radio = raw['radio'];
   const logs = clamp(Math.round(num(stove['logs'], 0)), 0, STOVE_MAX_LOGS);
   return {
     stove: { logs, lit: stove['lit'] === true && logs > 0 },
@@ -256,7 +327,11 @@ export function sanitizeInterior(raw: unknown, day: number): InteriorState {
       ate: today['ate'] === true,
       sippedPorchCoffee: today['sippedPorchCoffee'] === true,
       satRockingChair: today['satRockingChair'] === true,
+      litLampsAtDusk: today['litLampsAtDusk'] === true,
+      playedRadio: today['playedRadio'] === true,
     },
     calendarDay: clamp(Math.round(num(raw['calendarDay'], day)), 1, Math.max(1, day)),
+    lamps: { table: lamps['table'] === true, porch: lamps['porch'] === true },
+    radio: (RADIO_STATIONS as readonly unknown[]).includes(radio) ? (radio as RadioStation) : 'off',
   };
 }

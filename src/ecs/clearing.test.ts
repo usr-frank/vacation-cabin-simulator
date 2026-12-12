@@ -31,6 +31,7 @@ import { interact } from './systems/interaction';
 import {
   canSip,
   chairTilt,
+  lampsWanted,
   fireHeat,
   isSeated,
   ROCK_ANGLE,
@@ -44,7 +45,7 @@ import {
   startSip,
   syncHousehold,
 } from './interior';
-import { GREET_RADIUS, react } from './systems/npcLoop';
+import { greet, GREET_RADIUS, react } from './systems/npcLoop';
 import { SystemRunner, type Entity } from './world';
 
 const player: CharacterConfig = {
@@ -338,11 +339,12 @@ describe('companion greetings', () => {
 describe('cabin interior', () => {
   const inside = (s: Sim, x: number, z: number) => teleport(s.c.world, s.c.player, x, z);
 
-  it('spawns every prop indoors except the woodpile and the porch rocker', () => {
+  it('spawns every prop indoors except the woodpile and the porch rocker and lantern', () => {
     const s = sim();
+    const outdoors = ['woodpile', 'rocker', 'lantern'];
     for (const [id, e] of Object.entries(s.c.props)) {
       const t = s.pos(e);
-      expect(insideCabin(t.x, t.z), id).toBe(id !== 'woodpile' && id !== 'rocker');
+      expect(insideCabin(t.x, t.z), id).toBe(!outdoors.includes(id));
     }
   });
 
@@ -546,5 +548,51 @@ describe('skillet, rocking chair and a slow sip', () => {
     const sipped = performChore(brewed, 'sip-coffee').state;
     syncHousehold(s.c.world, sipped.interior, sipped.day);
     expect(canSip(s.c.world, s.c.player)).toBe(false); // savoured today
+  });
+});
+
+describe('kerosene lamps, the radio and dusk', () => {
+  const evening = () => {
+    let state = { ...createInitialState(), cabin: { condition: 35, firewood: 3 } };
+    state = performChore(state, 'tend-stove').state;
+    state = performChore(state, 'tend-stove').state;
+    return performChore(state, 'cook-meal').state;
+  };
+
+  it('maps the lamps and the radio to their chores, each from its own side of the wall', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, PROPS.lamp.x + 1.0, PROPS.lamp.z);
+    expect(interact(s.c.world, s.c.props.lamp)).toEqual({ type: 'chore', chore: 'lamp-table' });
+    expect(interact(s.c.world, s.c.props.lantern)).toEqual({ type: 'none' }); // outside
+    teleport(s.c.world, s.c.player, PROPS.radio.x - 0.3, PROPS.radio.z + 1.2);
+    expect(interact(s.c.world, s.c.props.radio)).toEqual({ type: 'chore', chore: 'tune-radio' });
+    teleport(s.c.world, s.c.player, PROPS.lantern.x + 0.6, PROPS.lantern.z + 1.0); // porch
+    expect(interact(s.c.world, s.c.props.lantern)).toEqual({ type: 'chore', chore: 'lamp-porch' });
+  });
+
+  it('mirrors the lamps and the radio into the simulation', () => {
+    const s = sim();
+    const state = performChore(performChore(evening(), 'lamp-porch').state, 'tune-radio').state;
+    syncHousehold(s.c.world, state.interior, state.day);
+    expect(s.c.world.res.lamps).toEqual({ table: false, porch: true });
+    expect(s.c.world.res.radio).toBe('folk');
+  });
+
+  it('at dusk, with the lamps still dark, the companion suggests lighting one', () => {
+    const s = sim();
+    const npc = spawnCompanion(s.c.world, friend, 'admire_interior');
+    const dusk = evening();
+    syncHousehold(s.c.world, dusk.interior, dusk.day);
+    expect(lampsWanted(s.c.world)).toBe(true);
+    const lines = new Set<string>();
+    for (let i = 0; i < 4; i++) {
+      s.c.world.drain();
+      greet(s.c.world, npc, 'tap');
+      for (const e of s.c.world.drain()) if (e.type === 'greet') lines.add(e.line);
+    }
+    expect([...lines].some((l) => /lamp/i.test(l))).toBe(true);
+    const lit = performChore(dusk, 'lamp-table').state;
+    syncHousehold(s.c.world, lit.interior, lit.day);
+    expect(lampsWanted(s.c.world)).toBe(false);
   });
 });

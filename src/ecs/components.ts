@@ -4,7 +4,7 @@
 import type { CharacterConfig } from '../systems/character';
 import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
-import { freshDay, type DailyChores } from '../systems/interior';
+import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import { EcsWorld, type Entity } from './world';
 
@@ -193,6 +193,10 @@ export interface Resources {
   firewood: number;
   /** Today's chores and rituals so far (mirrors the save; resets each morning). */
   today: DailyChores;
+  /** Which kerosene lamps are lit (mirrors the save). */
+  lamps: Lamps;
+  /** What the radio is playing (mirrors the save). */
+  radio: RadioStation;
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -236,6 +240,8 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     day: 1,
     firewood: 0,
     today: freshDay(),
+    lamps: { table: false, porch: false },
+    radio: 'off',
     ...res,
   });
 }

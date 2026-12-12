@@ -18,9 +18,9 @@
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
-import { START_DUST, freshDay, sanitizeInterior, type InteriorState } from '../systems/interior';
+import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export interface GuestbookEntry {
   day: number;
@@ -81,17 +81,41 @@ export interface SaveV5 extends SaveBase {
   guide: GuideState;
 }
 
+/** The interior as v6 stored it (rituals, but before the lamps and the radio). */
+export interface InteriorV6 {
+  stove: { logs: number; lit: boolean };
+  dust: number;
+  today: {
+    lit: boolean;
+    brewed: number;
+    swept: boolean;
+    ate: boolean;
+    sippedPorchCoffee: boolean;
+    satRockingChair: boolean;
+  };
+  calendarDay: number;
+}
+
 export interface SaveV6 extends SaveBase {
   schemaVersion: 6;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
   /** The room, with today's rituals (fire, coffee, sweeping, meal, porch coffee, rocking). */
+  interior: InteriorV6;
+  guide: GuideState;
+}
+
+export interface SaveV7 extends SaveBase {
+  schemaVersion: 7;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  /** The room, now with the kerosene lamps, the radio and two more of today's rituals. */
   interior: InteriorState;
   guide: GuideState;
 }
 
 /** The current save format. */
-export type SaveData = SaveV6;
+export type SaveData = SaveV7;
 
 type Obj = Record<string, unknown>;
 
@@ -230,8 +254,44 @@ export function migrateV5toV6(v: SaveV5): SaveV6 {
     interior: {
       stove: { ...i.stove },
       dust: i.dust,
-      today: { ...freshDay(), lit: i.today.lit, brewed: i.today.brewed, swept: i.today.swept },
+      today: {
+        lit: i.today.lit,
+        brewed: i.today.brewed,
+        swept: i.today.swept,
+        ate: false,
+        sippedPorchCoffee: false,
+        satRockingChair: false,
+      },
       calendarDay: i.calendarDay,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+  };
+}
+
+/** v6 → v7: the kerosene lamps start unlit and the radio off; two new rituals start undone. */
+export function migrateV6toV7(v: SaveV6): SaveV7 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 7,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: {
+        lit: i.today.lit,
+        brewed: i.today.brewed,
+        swept: i.today.swept,
+        ate: i.today.ate,
+        sippedPorchCoffee: i.today.sippedPorchCoffee,
+        satRockingChair: i.today.satRockingChair,
+        litLampsAtDusk: false,
+        playedRadio: false,
+      },
+      calendarDay: i.calendarDay,
+      lamps: { table: false, porch: false },
+      radio: 'off',
     },
     guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
   };
@@ -244,6 +304,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   3: migrateV3toV4,
   4: migrateV4toV5,
   5: migrateV5toV6,
+  6: migrateV6toV7,
 };
 
 /**

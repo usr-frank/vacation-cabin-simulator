@@ -17,7 +17,8 @@ import {
   type Scene,
 } from 'three/webgpu';
 import { seededRandom } from '../../ecs/components';
-import { CABIN, CALENDAR_Y, COUNTER_TOP, FLOOR, PROPS } from '../../systems/layout';
+import type { RadioStation } from '../../systems/interior';
+import { CABIN, CALENDAR_Y, COUNTER_TOP, DRESSER_TOP, FLOOR, PROPS } from '../../systems/layout';
 import type { PropId } from '../../systems/props';
 import { loadModel } from '../assets';
 import { disposeObject, type ResourceBag } from '../disposal';
@@ -33,6 +34,7 @@ const NODES = {
   rug: 'RagRug',
   calendar: 'Calendar',
   binder: 'WelcomeBinder',
+  radio: 'Radio',
 } as const;
 type Slot = keyof typeof NODES;
 
@@ -42,6 +44,9 @@ const SIZZLE_PUFFS = 8;
 const SKILLET_AT = new Vector3(-0.1, 0.735, 0.08);
 const NEEDLES = 70;
 const FIRE = '#ff8a3d';
+const DIAL = '#ffc46b';
+/** A record turns at 33⅓ rpm. */
+const RECORD_SPIN = (33.3 / 60) * Math.PI * 2;
 
 /** What the props show this frame (read from the ECS by the game view). */
 export interface InteriorView {
@@ -53,6 +58,8 @@ export interface InteriorView {
   dust: number;
   /** Seconds of skillet sizzle (and steam) left. */
   sizzle: number;
+  /** What the radio plays: its dial glows when on, and a record spins. */
+  radio: RadioStation;
   /** 0 (player outside) – 1 (inside). */
   indoors: number;
 }
@@ -120,6 +127,17 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
       add(0.42, 0.58, 0.012, m('#a07a50'), 0, 0, 0.006);
       add(0.38, 0.44, 0.006, m('#f4ead2'), 0, -0.04, 0.015);
       break;
+    case 'radio': {
+      add(0.46, 0.24, 0.27, m('#7a4a2a'));
+      add(0.22, 0.15, 0.01, m('#c9b48a'), -0.09, 0.125, 0.14);
+      const dial = add(0.13, 0.045, 0.01, m('#d9c49a'), 0.12, 0.16, 0.14);
+      dial.name = 'DialGlow';
+      const disc = new Mesh(bag.track(new CylinderGeometry(0.095, 0.095, 0.006, 20)), m('#151214'));
+      disc.name = 'RadioRecord';
+      disc.position.set(-0.05, 0.25, 0);
+      g.add(disc);
+      break;
+    }
     case 'binder':
       add(0.27, 0.055, 0.34, m('#a8452f'), 0, 0.028);
       add(0.14, 0.004, 0.1, m('#a07a50'), 0.01, 0.052, -0.02);
@@ -131,7 +149,14 @@ function standIn(slot: Slot, bag: ResourceBag): Group {
 /** Where each prop stands (the calendar hangs on the back wall; the skillet is on the stove). */
 function placeProp(slot: Slot, obj: Object3D): void {
   const p = PROPS[slot === 'skillet' ? 'stove' : slot];
-  const y = slot === 'calendar' ? CALENDAR_Y : slot === 'binder' ? FLOOR + COUNTER_TOP : FLOOR;
+  const y =
+    slot === 'calendar'
+      ? CALENDAR_Y
+      : slot === 'binder'
+        ? FLOOR + COUNTER_TOP
+        : slot === 'radio'
+          ? FLOOR + DRESSER_TOP
+          : FLOOR;
   obj.position.set(p.x, y, p.z);
   obj.rotation.set(0, p.rotation, 0);
 }
@@ -152,6 +177,8 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
   /** Per-prop materials (cloned from the shared atlas) so one prop can glow alone. */
   let tinted = new Map<Slot, MeshStandardMaterial[]>();
   let fireGlow: MeshStandardMaterial | undefined;
+  let dialGlow: MeshStandardMaterial | undefined;
+  let record: Object3D | undefined;
   const fireOrigin = new Vector3();
   const steamOrigin = new Vector3();
   const sizzleOrigin = new Vector3();
@@ -160,6 +187,8 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
   const collect = (): void => {
     tinted = new Map();
     fireGlow = undefined;
+    dialGlow = undefined;
+    record = current.radio.getObjectByName('RadioRecord');
     for (const slot of slots) {
       const mats: MeshStandardMaterial[] = [];
       current[slot].traverse((obj) => {
@@ -169,6 +198,11 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
         if (mesh.name === 'FireGlow' || mat.name === 'FireGlow') {
           fireGlow = mat;
           mat.emissive = new Color(FIRE);
+          return;
+        }
+        if (mesh.name === 'DialGlow' || mat.name === 'DialGlow') {
+          dialGlow = mat;
+          mat.emissive = new Color(DIAL);
           return;
         }
         if (slot !== 'rug') {
@@ -329,6 +363,11 @@ export function addInterior(scene: Scene, bag: ResourceBag): Interior {
         sizzle.setMatrixAt(i, m);
       }
       if (sizzle.count) sizzle.instanceMatrix.needsUpdate = true;
+
+      // The radio: a warm dial when it is on, and the record turns while it plays.
+      const on = view.radio !== 'off';
+      if (dialGlow) dialGlow.emissiveIntensity = on ? 1.4 + 0.08 * Math.sin(time * 2.1) : 0;
+      if (record && view.radio === 'record') record.rotation.y = -time * RECORD_SPIN;
 
       needles.count = Math.round(Math.min(1, Math.max(0, view.dust)) * NEEDLES);
 

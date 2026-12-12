@@ -15,6 +15,11 @@ per prop:
       SizzleOrigin   empty: where the cooking steam rises
     CoffeeStation  pour-over counter: dripper, carafe, mug, hand grinder, shelf
       SteamOrigin    empty: where the coffee steam rises
+    Radio          wooden radio-phonograph for the dresser top: speaker cloth, a
+                   tuning dial, knobs and a little turntable (origin: base centre)
+      DialGlow       the dial window (its own "DialGlow" material: lit when on)
+      RadioRecord    the record on the platter (its own "Vinyl" material; origin
+                     on the spindle, so the game can spin it)
     Broom          straw broom leaning on the wall, with a dustpan
     RagRug         oval braided rag rug
     Calendar       paper wall calendar on a string (origin: centre of the board,
@@ -150,6 +155,18 @@ def page_material(name: str):
     return mat
 
 
+def dial_material(name: str):
+    """Radio dial window: warm cream, glowing softly at runtime when the radio is on."""
+    mat = bpy.data.materials.new(name)
+    bc.enable_nodes(mat)
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = bc.hex_rgba("#d9c49a")
+    bsdf.inputs["Roughness"].default_value = 0.4
+    bsdf.inputs["Emission Color"].default_value = bc.hex_rgba("#ffc46b")
+    bsdf.inputs["Emission Strength"].default_value = 0.0
+    return mat
+
+
 def fire_material(name: str):
     """Stove window: deep ember red, brightened at runtime when the fire is lit."""
     mat = bpy.data.materials.new(name)
@@ -239,6 +256,45 @@ def skillet(m):
     add(bc.sphere("EggYolk", m["pencil"], (sx + 0.03, sy - 0.015, sz + 0.04), 0.016))
     pan = bc.join(parts, "Skillet")
     return pan, [], {"SizzleOrigin": (sx, sy, sz + 0.08)}
+
+
+def radio(m):
+    """A wooden radio-phonograph: radio below, a small turntable under the lid on top."""
+    w, d, h = 0.46, 0.27, 0.24
+    parts = [bc.box("Cabinet", m["walnut"], (0, 0, h / 2), (w, d, h), 0.02)]
+    add = parts.append
+    add(bc.box("Plinth", m["walnut"], (0, 0, 0.012), (w + 0.02, d + 0.02, 0.024), 0.006))
+    # Speaker cloth on the left of the front, framed, with a little brass badge.
+    add(bc.box("Cloth", m["cloth"], (-0.09, -d / 2 - 0.004, h / 2 + 0.005), (0.22, 0.008, 0.15), 0.004))
+    for k in range(4):
+        add(bc.box(f"Slat{k}", m["walnut"], (-0.09, -d / 2 - 0.01, 0.07 + k * 0.04), (0.22, 0.008, 0.008), 0.0))
+    add(bc.box("Badge", m["brass"], (-0.09, -d / 2 - 0.012, 0.215), (0.06, 0.004, 0.012), 0.0))
+    # Dial bezel and knobs on the right.
+    add(bc.box("Bezel", m["brass"], (0.12, -d / 2 - 0.004, 0.16), (0.16, 0.008, 0.07), 0.004))
+    for k, x in enumerate((0.07, 0.17)):
+        knob = bc.cylinder(f"Knob{k}", m["block"], (x, -d / 2 - 0.018, 0.075), 0.022, 0.026, 12)
+        knob.rotation_euler = (math.pi / 2, 0, 0)
+        add(knob)
+    # Turntable on top: a recessed deck, the platter and a tonearm.
+    add(bc.box("Deck", m["kraft"], (0, 0.0, h + 0.006), (w - 0.04, d - 0.04, 0.012), 0.0))
+    add(bc.cylinder("Platter", m["iron"], (-0.05, 0.0, h + 0.017), 0.1, 0.012, 20))
+    add(bc.cylinder("ArmBase", m["brass"], (0.15, 0.07, h + 0.025), 0.02, 0.026, 10))
+    arm = bc.box("Tonearm", m["brass"], (0.1, 0.02, h + 0.04), (0.13, 0.008, 0.008), 0.0)
+    arm.rotation_euler = (0, 0, 0.75)
+    add(arm)
+    # A folded-back lid behind the deck.
+    lid = bc.box("Lid", m["walnut"], (0, d / 2 + 0.01, h + 0.12), (w - 0.02, 0.012, 0.24), 0.006)
+    lid.rotation_euler = (-0.18, 0, 0)
+    add(lid)
+    cabinet = bc.join(parts, "Radio")
+    dial = bc.box("DialGlow", m["dial"], (0.12, -d / 2 - 0.009, 0.16), (0.13, 0.004, 0.045), 0.0)
+    # The record: its own node, origin on the spindle.
+    disc = [bc.cylinder("Disc", m["vinyl"], (-0.05, 0.0, h + 0.026), 0.095, 0.004, 24)]
+    disc.append(bc.cylinder("Label", m["rust"], (-0.05, 0.0, h + 0.0285), 0.032, 0.002, 14))
+    disc.append(bc.box("Shine", m["kraft"], (-0.05 + 0.06, 0.0, h + 0.0285), (0.03, 0.006, 0.001), 0.0))
+    record = bc.join(disc, "RadioRecord")
+    bc.set_origin(record, (-0.05, 0.0, h + 0.026))
+    return cabinet, [dial, record], {}
 
 
 def coffee_station(m):
@@ -397,6 +453,10 @@ def main() -> None:
         "pencil": bc.paint_material("Pencil", "#e5b83a", 0.6),
         "leaf": bc.paint_material("Leaf", "#4f7a3c", 0.8),
         "seared": bc.paint_material("Seared", "#3a2416", 0.6),
+        "walnut": bc.planks_material("Walnut", "#7a4a2a", "#4e2c17", "X", 0.05, 0.35),
+        "cloth": bc.paint_material("Cloth", "#c9b48a", 0.95),
+        "vinyl": bc.paint_material("Vinyl", "#151214", 0.25),
+        "dial": dial_material("DialGlow"),
         "potato": bc.paint_material("Potato", "#d9a441", 0.6),
         "onion": bc.paint_material("Onion", "#efe0b8", 0.5),
         "pine": bc.planks_material("Pine", "#d4a673", "#9b6d43", "X", 0.14, 0.4),
@@ -406,7 +466,7 @@ def main() -> None:
         "fire": fire_material("FireGlow"),
     }
 
-    builders = (woodstove, skillet, coffee_station, broom, rag_rug, welcome_binder, calendar)
+    builders = (woodstove, skillet, radio, coffee_station, broom, rag_rug, welcome_binder, calendar)
     props, glows, markers = [], [], []
     for i, build in enumerate(builders):
         obj, glow_parts, marks = build(m)
@@ -439,7 +499,7 @@ def main() -> None:
     for o in (floor, wall):
         bpy.data.objects.remove(o, do_unlink=True)
     for name in list(bpy.data.materials.keys()):
-        if name not in ("PropsAtlas", "FireGlow"):
+        if name not in ("PropsAtlas", "FireGlow", "DialGlow", "Vinyl"):
             bpy.data.materials.remove(bpy.data.materials[name])
 
     print(f"· {bc.triangles(props + glows)} triangles")

@@ -26,12 +26,16 @@ import { angleDiff } from '../ecs/math';
 import { besidePlayer } from '../ecs/systems/interaction';
 import type { Entity, SystemRunner } from '../ecs/world';
 import type { CharacterConfig } from '../systems/character';
+import { isDusk } from '../systems/interior';
+import type { PropId } from '../systems/props';
 import {
   ceilingAt,
   DOOR,
   FLOOR,
   insideCabin,
   INTERIOR,
+  INTERIOR_LAMP,
+  LANTERN,
   PROPS,
   ROCKER_SEAT,
 } from '../systems/layout';
@@ -57,6 +61,23 @@ const ROOM_MARGIN = 0.28;
 /** Closer than this (back to a wall) the player's own figure is hidden: a first-person view. */
 const ROOM_CLOSE = 0.8;
 const ROOM_NEAREST = 0.2;
+/** Pick boxes for props that are part of cabin.glb rather than their own node. */
+const TAP_BOXES: Partial<Record<PropId, Box3>> = {
+  bed: new Box3(
+    new Vector3(PROPS.bed.x - 0.97, FLOOR, PROPS.bed.z - 0.52),
+    new Vector3(PROPS.bed.x + 0.97, FLOOR + 0.95, PROPS.bed.z + 0.52),
+  ),
+  // Generous boxes round the small lamps, so they're easy to tap on a phone.
+  lamp: new Box3(
+    new Vector3(INTERIOR_LAMP.x - 0.18, FLOOR + 0.55, INTERIOR_LAMP.z - 0.18),
+    new Vector3(INTERIOR_LAMP.x + 0.18, FLOOR + 1.05, INTERIOR_LAMP.z + 0.18),
+  ),
+  lantern: new Box3(
+    new Vector3(LANTERN.x - 0.2, LANTERN.y - 0.3, LANTERN.z - 0.25),
+    new Vector3(LANTERN.x + 0.2, LANTERN.y + 0.3, LANTERN.z + 0.15),
+  ),
+};
+
 /** Anyone this close to the doorway swings the door open. */
 const DOOR_RADIUS = 2.0;
 /**
@@ -164,16 +185,9 @@ export class GameView implements View {
         const object = this.world.props[prop];
         if (object) {
           targets.push({ entity: e, object, anchor });
-        } else if (prop === 'bed') {
-          const b = PROPS.bed;
-          targets.push({
-            entity: e,
-            box: new Box3(
-              new Vector3(b.x - 0.97, FLOOR, b.z - 0.52),
-              new Vector3(b.x + 0.97, FLOOR + 0.95, b.z + 0.52),
-            ),
-            anchor,
-          });
+        } else {
+          const box = TAP_BOXES[prop];
+          if (box) targets.push({ entity: e, box, anchor });
         }
       } else {
         const p = this.lerped(e, new Vector3());
@@ -248,6 +262,9 @@ export class GameView implements View {
       doorOpen: this.doorWanted() ? 1 : 0,
       sizzle: sizzleLeft(this.ecs),
       rock: tilt,
+      radio: this.ecs.res.radio,
+      lamps: this.ecs.res.lamps,
+      dusk: isDusk(this.ecs.res.today),
     });
   }
 
@@ -307,6 +324,12 @@ export class GameView implements View {
         Math.min(1, Math.max(0, (7 - pan) / 5)) *
         (0.15 + 0.85 * this.indoorBlend),
       rock: chairTilt(this.ecs),
+      radio: this.ecs.res.radio,
+      // Clear in the room, faint from the porch through the open door, gone further out.
+      radioLevel: p
+        ? Math.min(1, Math.max(0, (9 - Math.hypot(p.x - PROPS.radio.x, p.z - PROPS.radio.z)) / 6)) *
+          (0.25 + 0.75 * this.indoorBlend)
+        : 0,
     };
   }
 

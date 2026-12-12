@@ -4,10 +4,14 @@
 // Pure: positions come from src/systems/layout.ts, household state from the save.
 
 import type { InteriorState } from '../systems/interior';
-import { stoveHeat } from '../systems/interior';
+import { isDusk, stoveHeat } from '../systems/interior';
 import {
   CALENDAR_Y,
   COUNTER_TOP,
+  DRESSER_TOP,
+  FLOOR,
+  INTERIOR_LAMP,
+  LANTERN,
   insideCabin,
   PROPS,
   ROCKER_SEAT,
@@ -81,6 +85,24 @@ const DEFS: Record<PropId, PropDef> = {
     ...PROPS.skillet,
   },
   rocker: { label: 'rocking chair', reach: 2.2, action: { type: 'sit' }, ...PROPS.rocker },
+  lamp: {
+    label: 'kerosene lamp',
+    reach: 1.9,
+    action: { type: 'chore', chore: 'lamp-table' },
+    ...PROPS.lamp,
+  },
+  lantern: {
+    label: 'porch lantern',
+    reach: 2.0,
+    action: { type: 'chore', chore: 'lamp-porch' },
+    ...PROPS.lantern,
+  },
+  radio: {
+    label: 'radio',
+    reach: 2.0,
+    action: { type: 'chore', chore: 'tune-radio' },
+    ...PROPS.radio,
+  },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -94,6 +116,9 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   binder: COUNTER_TOP + 0.03,
   skillet: SKILLET_TOP,
   rocker: 0.6,
+  lamp: INTERIOR_LAMP.y - FLOOR - 0.1, // the glass chimney
+  lantern: LANTERN.y - FLOOR,
+  radio: DRESSER_TOP + 0.14,
 };
 
 /** Spawns every prop, with its household state from the save. */
@@ -140,6 +165,8 @@ export function syncHousehold(
   world.res.day = day;
   world.res.firewood = firewood;
   world.res.today = { ...interior.today };
+  world.res.lamps = { ...interior.lamps };
+  world.res.radio = interior.radio;
   for (const [, h] of world.each('hearth')) {
     h.logs = interior.stove.logs;
     h.lit = interior.stove.lit;
@@ -228,6 +255,12 @@ export function canSip(world: ClearingWorld, who: Entity): boolean {
 /** Starts a slow sip (the view raises a mug for SIP_TIME seconds). */
 export function startSip(world: ClearingWorld, who: Entity): void {
   world.add(who, 'sipping', { left: SIP_TIME });
+}
+
+/** Evening has settled in (supper is cooked) and every lamp is still dark. */
+export function lampsWanted(world: ClearingWorld): boolean {
+  const { today, lamps } = world.res;
+  return isDusk(today) && !lamps.table && !lamps.porch;
 }
 
 /** The prop entity with this id. */

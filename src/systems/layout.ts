@@ -81,7 +81,14 @@ export const PROPS = {
   skillet: at(1.77, -1.1, -Math.PI / 2),
   // The porch rocking chair (its own node in cabin.glb), angled toward the clearing.
   rocker: at(2.05, 4.55, -0.45),
+  // Kerosene lamps, part of cabin.glb: on the side table, and the lantern by the door.
+  lamp: at(INTERIOR_LAMP.x - CABIN.x, INTERIOR_LAMP.z - CABIN.z),
+  lantern: at(LANTERN.x - CABIN.x, LANTERN.z - CABIN.z),
+  // The radio-phonograph on the dresser, under the wall calendar.
+  radio: at(1.95, -3.12, 0),
 } as const;
+/** Height of the dresser top (the radio stands on it). */
+export const DRESSER_TOP = 0.88;
 /** Height of the skillet's rim above the floorboards (the stovetop is at 0.735). */
 export const SKILLET_TOP = 0.78;
 /** Sitting in the rocker: where the hips go (a touch back from the seat's centre). */

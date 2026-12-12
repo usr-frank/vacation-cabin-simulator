@@ -7,8 +7,12 @@ import {
   createInterior,
   dayRecap,
   freshDay,
+  isDusk,
   overnight,
+  RADIO_STATIONS,
   sipCoffee,
+  tendLamp,
+  tuneRadio,
   sitRockingChair,
   DUST_PER_DAY,
   sanitizeInterior,
@@ -153,8 +157,14 @@ describe('sanitizeInterior', () => {
       dust: 0,
       today: freshDay(),
       calendarDay: 5,
+      lamps: { table: false, porch: false },
+      radio: 'off',
     });
     expect(sanitizeInterior({ stove: { logs: 0, lit: true } }, 1).stove.lit).toBe(false);
+    expect(sanitizeInterior({ lamps: { table: true, porch: 1 }, radio: 'folk' }, 1)).toMatchObject({
+      lamps: { table: true, porch: false },
+      radio: 'folk',
+    });
   });
 });
 
@@ -276,5 +286,67 @@ describe('skillet, porch coffee and the rocking chair as chores', () => {
     expect(restUntilMorning(createInitialState()).recap).toEqual([
       'A quiet day. Those are good too.',
     ]);
+  });
+});
+
+describe('dusk, kerosene lamps and the radio', () => {
+  const afterSupper = { ...createInterior(1), today: { ...freshDay(), lit: true, ate: true } };
+
+  it('evening settles in with supper, not with a clock', () => {
+    expect(isDusk(freshDay())).toBe(false);
+    expect(isDusk(afterSupper.today)).toBe(true);
+  });
+
+  it('lights a lamp, and turns it down again', () => {
+    const r = tendLamp(createInterior(1), 'table');
+    expect(r.outcome).toBe('lit');
+    expect(r.interior.lamps).toEqual({ table: true, porch: false });
+    expect(r.interior.today.litLampsAtDusk).toBe(false);
+    const out = tendLamp(r.interior, 'table');
+    expect(out.outcome).toBe('out');
+    expect(out.interior.lamps.table).toBe(false);
+  });
+
+  it('remembers lamps lit once the evening has settled in', () => {
+    const r = tendLamp(afterSupper, 'porch');
+    expect(r.outcome).toBe('lit-at-dusk');
+    expect(r.interior.today.litLampsAtDusk).toBe(true);
+    // Turning it down later keeps the memory of the moment.
+    expect(tendLamp(r.interior, 'porch').interior.today.litLampsAtDusk).toBe(true);
+  });
+
+  it('the dial cycles every station and back to off', () => {
+    let interior = createInterior(1);
+    const heard: string[] = [];
+    for (let i = 0; i < RADIO_STATIONS.length; i++) {
+      interior = tuneRadio(interior);
+      heard.push(interior.radio);
+    }
+    expect(heard).toEqual(['folk', 'record', 'weather', 'off']);
+    expect(interior.today.playedRadio).toBe(true);
+  });
+
+  it('overnight the lamps burn out and the radio goes quiet', () => {
+    const evening = tuneRadio(tendLamp(tendLamp(afterSupper, 'table').interior, 'porch').interior);
+    const morning = overnight(evening);
+    expect(morning.lamps).toEqual({ table: false, porch: false });
+    expect(morning.radio).toBe('off');
+    expect(morning.today).toEqual(freshDay());
+  });
+
+  it('the bedtime recap mentions music and lamplight', () => {
+    const recap = dayRecap({ ...freshDay(), playedRadio: true, litLampsAtDusk: true }).join(' ');
+    expect(recap).toMatch(/radio/);
+    expect(recap).toMatch(/lamps/);
+  });
+
+  it('never mutates its input', () => {
+    const frozen = Object.freeze({
+      ...afterSupper,
+      lamps: Object.freeze({ table: false, porch: false }),
+      today: Object.freeze({ ...afterSupper.today }),
+    });
+    expect(() => tendLamp(frozen, 'table')).not.toThrow();
+    expect(() => tuneRadio(frozen)).not.toThrow();
   });
 });

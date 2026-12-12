@@ -6,6 +6,10 @@ export const HORIZON = '#f3c48f';
 const ZENITH = '#7ea4c8';
 const SUN_HAZE = '#ffd7a0';
 const SUN_CORE = '#fff1d2';
+/** Dusk: a rosy horizon under a deepening blue, a low ember sun and dimmer light. */
+const DUSK_HORIZON = '#e0906e';
+const DUSK_ZENITH = '#4a5784';
+const DUSK_SUN = '#ff8a52';
 
 /** Low sun behind the player's start, so the cabin front is lit warmly. */
 const SUN_OFFSET = new Vector3(30, 15, 24);
@@ -14,6 +18,8 @@ const SHADOW_MAP = 2048;
 
 export interface Sky {
   sun: DirectionalLight;
+  /** Blend toward dusk: 0 golden afternoon – 1 evening settled in. */
+  setDusk(amount: number): void;
   /** Keep the shadow box centred on `focus`, snapped to shadow texels (no shimmer). */
   follow(focus: Vector3): void;
 }
@@ -21,16 +27,21 @@ export interface Sky {
 export function addSky(scene: Scene): Sky {
   // Gradient sky + sun glow, built with TSL so it runs on WebGPU and WebGL 2 alike.
   const sunDir = uniform(SUN_OFFSET.clone().normalize());
+  const dusk = uniform(0);
   const dir = positionWorldDirection;
-  const gradient = mix(color(HORIZON), color(ZENITH), smoothstep(-0.02, 0.55, dir.y));
+  const horizon = mix(color(HORIZON), color(DUSK_HORIZON), dusk);
+  const zenith = mix(color(ZENITH), color(DUSK_ZENITH), dusk);
+  const gradient = mix(horizon, zenith, smoothstep(-0.02, 0.55, dir.y));
   const toward = max(dot(dir, sunDir), 0);
-  const haze = color(SUN_HAZE).mul(pow(toward, 6).mul(0.45));
-  const core = color(SUN_CORE).mul(pow(toward, 600).mul(3));
+  const haze = mix(color(SUN_HAZE), color(DUSK_SUN), dusk).mul(pow(toward, 6).mul(0.45));
+  const core = color(SUN_CORE).mul(pow(toward, 600).mul(dusk.oneMinus().mul(2).add(1)));
   scene.backgroundNode = gradient.add(haze).add(core);
-  scene.fog = new Fog(HORIZON, 30, 105);
+  const fog = new Fog(HORIZON, 30, 105);
+  scene.fog = fog;
 
   // Cool sky fill + warm bounce from the ground; the sun does the golden work.
-  scene.add(new HemisphereLight('#bcd0ea', '#7a5a3a', 1.05));
+  const fill = new HemisphereLight('#bcd0ea', '#7a5a3a', 1.05);
+  scene.add(fill);
 
   const sun = new DirectionalLight('#ffb978', 3.4);
   sun.castShadow = true;
@@ -54,8 +65,27 @@ export function addSky(scene: Scene): Sky {
   const texel = (2 * SHADOW_SPAN) / SHADOW_MAP;
   const snapped = new Vector3();
 
+  const day = { horizon: new Color(HORIZON), sun: new Color('#ffb978'), sky: new Color('#bcd0ea') };
+  const eve = {
+    horizon: new Color(DUSK_HORIZON),
+    sun: new Color(DUSK_SUN),
+    sky: new Color('#8a93c0'),
+  };
+  let current = -1;
+
   return {
     sun,
+    setDusk(amount) {
+      const t = Math.min(1, Math.max(0, amount));
+      if (Math.abs(t - current) < 0.002) return;
+      current = t;
+      dusk.value = t;
+      fog.color.copy(day.horizon).lerp(eve.horizon, t);
+      sun.color.copy(day.sun).lerp(eve.sun, t);
+      sun.intensity = 3.4 - 2.0 * t;
+      fill.color.copy(day.sky).lerp(eve.sky, t);
+      fill.intensity = 1.05 - 0.4 * t;
+    },
     follow(focus) {
       const r = Math.round(focus.dot(right) / texel) * texel;
       const u = Math.round(focus.dot(up) / texel) * texel;

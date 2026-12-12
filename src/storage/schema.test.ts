@@ -12,12 +12,14 @@ import {
   migrateV3toV4,
   migrateV4toV5,
   migrateV5toV6,
+  migrateV6toV7,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
   type SaveV3,
   type SaveV4,
   type SaveV5,
+  type SaveV6,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -78,8 +80,21 @@ const v5: SaveV5 = {
   guide: { dismissed: true, seenSteps: ['firewood', 'inside', 'binder', 'hearth'] },
 };
 
-/** The v4/v5 interior as the current version stores it (new rituals not yet done). */
-const asCurrent = (i: SaveV4['interior']) => ({ ...i, today: { ...freshDay(), ...i.today } });
+/** A Milestone 7B save: supper cooked and a sit in the rocking chair. */
+const v6: SaveV6 = (() => {
+  const out = migrateV5toV6(structuredClone(v5));
+  out.interior.today.ate = true;
+  out.interior.today.satRockingChair = true;
+  return out;
+})();
+
+/** An older interior as the current version stores it (new rituals not yet done, lamps out). */
+const asCurrent = (i: SaveV4['interior'] | SaveV6['interior']) => ({
+  ...i,
+  today: { ...freshDay(), ...i.today },
+  lamps: { table: false, porch: false },
+  radio: 'off',
+});
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
@@ -96,6 +111,7 @@ describe('detectVersion', () => {
     expect(detectVersion({ schemaVersion: 3 })).toBe(3);
     expect(detectVersion({ ...v3 })).toBe(3);
     expect(detectVersion({ schemaVersion: 4 })).toBe(4);
+    expect(detectVersion({ ...v6 })).toBe(6);
   });
 
   it('treats unversioned saves as v1 and rejects unknown markers', () => {
@@ -208,7 +224,48 @@ describe('migration steps', () => {
     expect(input.interior.stove.logs).toBe(2);
   });
 
+  it('v6 → v7 keeps the rituals and adds unlit lamps, a quiet radio and two new rituals', () => {
+    const out = migrateV6toV7(deepFreeze(structuredClone(v6)));
+    expect(out.schemaVersion).toBe(7);
+    expect(out.character).toEqual(hazel);
+    expect(out.companion).toEqual(v6.companion);
+    expect(out.cabin).toEqual(v6.cabin);
+    expect(out.guide).toEqual(v6.guide);
+    expect(out.interior.stove).toEqual({ logs: 2, lit: true });
+    expect(out.interior.today).toEqual({
+      lit: true,
+      brewed: 1,
+      swept: false,
+      ate: true,
+      sippedPorchCoffee: false,
+      satRockingChair: true,
+      litLampsAtDusk: false,
+      playedRadio: false,
+    });
+    expect(out.interior.lamps).toEqual({ table: false, porch: false });
+    expect(out.interior.radio).toBe('off');
+    expect(out.interior.calendarDay).toBe(11);
+  });
+
+  it('v6 → v7 copies the guide and interior rather than sharing them', () => {
+    const input = structuredClone(v6);
+    const out = migrateV6toV7(input);
+    out.guide.seenSteps.pop();
+    out.interior.today.ate = false;
+    out.interior.stove.lit = false;
+    expect(input.guide.seenSteps).toHaveLength(4);
+    expect(input.interior.today.ate).toBe(true);
+    expect(input.interior.stove.lit).toBe(true);
+  });
+
+  it('v6 → v7 leaves out fields v6 never had, even if they sneak in', () => {
+    const odd = structuredClone(v6) as SaveV6 & { interior: { today: Record<string, unknown> } };
+    odd.interior.today['playedRadio'] = 'loud';
+    expect(migrateV6toV7(odd).interior.today.playedRadio).toBe(false);
+  });
+
   it('never mutates its input (frozen inputs would throw)', () => {
+    expect(() => migrateSave(deepFreeze(structuredClone(v6)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v5)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v1)))).not.toThrow();
     expect(() => migrateSave(deepFreeze(structuredClone(v2)))).not.toThrow();
@@ -275,11 +332,21 @@ describe('migrateSave', () => {
     expect(out?.interior).toEqual(asCurrent(v5.interior));
   });
 
-  it('every version from v1 to v5 converges on the same day-one-of-rituals shape', () => {
-    for (const save of [v1, v2, v3, v4, v5]) {
+  it('v6 → current: keeps supper and the rocking chair, lamps out and the radio off', () => {
+    const out = migrateSave(structuredClone(v6));
+    expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(out?.interior).toEqual(asCurrent(v6.interior));
+    expect(out?.interior.today.ate).toBe(true);
+  });
+
+  it('every version from v1 to v6 converges on the same rituals, lamps and radio shape', () => {
+    for (const save of [v1, v2, v3, v4, v5, v6]) {
       const out = migrateSave(structuredClone(save));
       expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
       expect(Object.keys(out?.interior.today ?? {}).sort()).toEqual(Object.keys(freshDay()).sort());
+      expect(Object.keys(out?.interior ?? {}).sort()).toEqual(
+        Object.keys(createInterior(1)).sort(),
+      );
     }
   });
 
@@ -295,7 +362,11 @@ describe('migrateSave', () => {
           ate: true,
           sippedPorchCoffee: true,
           satRockingChair: true,
+          litLampsAtDusk: true,
+          playedRadio: true,
         },
+        lamps: { table: true, porch: false },
+        radio: 'weather' as const,
       },
     };
     expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
@@ -329,6 +400,8 @@ describe('migrateSave', () => {
         dust: 0.25,
         today: { ...freshDay(), lit: true, brewed: 3 },
         calendarDay: 13,
+        lamps: { table: false, porch: true },
+        radio: 'folk' as const,
       },
     };
     expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
@@ -340,6 +413,10 @@ describe('migrateSave', () => {
     const out = migrateSave(broken);
     expect(out?.interior.stove).toEqual({ logs: 0, lit: false });
     expect(out?.interior.dust).toBe(1);
+    expect(out?.interior.lamps).toEqual({ table: false, porch: false });
+    expect(
+      migrateSave({ ...saved, interior: { radio: 'disco', lamps: 'on' } })?.interior,
+    ).toMatchObject({ radio: 'off', lamps: { table: false, porch: false } });
     expect(migrateSave({ ...saved, interior: undefined })?.interior).toEqual(createInterior(12));
   });
 

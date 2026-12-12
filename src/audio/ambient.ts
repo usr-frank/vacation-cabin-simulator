@@ -5,6 +5,10 @@
 //           set every frame from the fire's heat and how close the player is
 //   sizzle – a skillet supper: bright hiss with fat spits, while the meal cooks
 //   creak – the porch rocking chair: a soft wooden groan at each end of its rock
+//   radio – the radio-phonograph's stations (see radio.ts), louder close by
+
+import type { RadioStation } from '../systems/interior';
+import { RadioAudio } from './radio';
 
 export interface AmbientMix {
   /** Fire loudness, 0 (cold or far away) – 1 (roaring, right beside it). */
@@ -15,6 +19,9 @@ export interface AmbientMix {
   sizzle: number;
   /** The rocking chair's tilt in radians (0 when nobody is sitting in it). */
   rock: number;
+  /** What the radio plays, and how loud it is where the player stands (0–1). */
+  radio: RadioStation;
+  radioLevel: number;
 }
 
 export class AmbientAudio {
@@ -23,7 +30,8 @@ export class AmbientAudio {
   private windFilter: BiquadFilterNode | undefined;
   private fireGain: GainNode | undefined;
   private sizzleGain: GainNode | undefined;
-  private last: AmbientMix = { fire: 0, indoors: 0, sizzle: 0, rock: 0 };
+  private radio: RadioAudio | undefined;
+  private last = { fire: 0, indoors: 0, sizzle: 0, rock: 0 };
   /** Which way the chair was last rocking (+1 back, -1 forward), for the creak. */
   private rockDir = 0;
 
@@ -39,6 +47,7 @@ export class AmbientAudio {
     this.startWind(ctx);
     this.startFire(ctx);
     this.startSizzle(ctx);
+    this.radio = new RadioAudio(ctx);
   }
 
   suspend(): void {
@@ -54,6 +63,8 @@ export class AmbientAudio {
     const ctx = this.ctx;
     if (!ctx || !this.windGain || !this.fireGain || !this.windFilter) return;
     const now = ctx.currentTime;
+    this.radio?.setStation(mix.radio);
+    this.radio?.setLevel(mix.radioLevel);
     if (this.sizzleGain && Math.abs(mix.sizzle - this.last.sizzle) > 0.01) {
       this.sizzleGain.gain.setTargetAtTime(0.32 * mix.sizzle, now, 0.25);
       this.last.sizzle = mix.sizzle;

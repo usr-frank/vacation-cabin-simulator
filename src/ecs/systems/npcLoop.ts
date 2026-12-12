@@ -8,7 +8,7 @@ import {
   type NpcLoop,
   type Transform,
 } from '../components';
-import { fireLit } from '../interior';
+import { fireLit, lampsWanted } from '../interior';
 import { headingTo } from '../math';
 import { STOPS, stopPoint, type Point } from '../npcRoutes';
 import type { Entity } from '../world';
@@ -60,7 +60,7 @@ function speak(world: ClearingWorld, e: Entity, line: string, reason: GreetReaso
 export function greet(world: ClearingWorld, e: Entity, reason: 'near' | 'tap'): void {
   const npc = world.get(e, 'npc');
   if (!npc) return;
-  speak(world, e, greetingLine(npc.stop, npc.line++, fireLit(world)), reason);
+  speak(world, e, greetingLine(npc.stop, npc.line++, fireLit(world), lampsWanted(world)), reason);
 }
 
 /** True if both stand on the same side of the cabin wall (both in, or both out). */
