@@ -116,6 +116,52 @@ export class AmbientAudio {
     };
   }
 
+  /** An oar dipping and pulling through the water: a soft swish with a low, round splash. */
+  paddle(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const length = 0.38;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / data.length;
+      data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.min(1, t * 1.4)) * (1 - t);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(900, now);
+    band.frequency.linearRampToValueAtTime(420, now + length);
+    band.Q.value = 0.9;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.16;
+    noise.connect(band).connect(gain).connect(ctx.destination);
+    noise.start(now);
+    noise.onended = () => {
+      noise.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
+    // The round "bloop" of the blade going in.
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.18);
+    const thump = ctx.createGain();
+    thump.gain.setValueAtTime(0, now);
+    thump.gain.linearRampToValueAtTime(0.07, now + 0.015);
+    thump.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(thump).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+    osc.onended = () => {
+      osc.disconnect();
+      thump.disconnect();
+    };
+  }
+
   /** The bloop when a stone runs out of skips (or a thud when it misses the water). */
   plunk(water = true): void {
     const ctx = this.ctx;

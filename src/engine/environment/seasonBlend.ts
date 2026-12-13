@@ -49,22 +49,34 @@ function grey(c: Color, amount: number, darken: number): Color {
     .multiplyScalar(1 - darken);
 }
 
-/** Builds the look for a season, the day's weather and how deep the snow lies. */
-export function resolveLook(season: Season, weather: Weather, day: number): EnvLook {
+const DAWN = {
+  horizon: new Color('#f2b4a2'),
+  zenith: new Color('#b8a9d2'),
+  sun: new Color('#ffae78'),
+  fill: new Color('#e9b9cc'),
+};
+
+/**
+ * Builds the look for a season, the day's weather and how deep the snow lies. `dawn`
+ * (0–1) lays the soft rose-and-gold of first light over it: a lower sun, closer fog and
+ * thicker mist on the water.
+ */
+export function resolveLook(season: Season, weather: Weather, day: number, dawn = 0): EnvLook {
   const s = SEASON_LOOKS[season];
   const w = WEATHER_LOOKS[weather.sky];
   const k = weather.intensity === 2 ? 1 : weather.intensity === 1 ? 0.75 : 0;
   const scale = (full: number): number => 1 + (full - 1) * (weather.sky === 'clear' ? 0 : k || 0.6);
   const snowy = s.snowCover > 0;
+  const d = Math.min(1, Math.max(0, dawn));
   return {
-    horizon: grey(new Color(s.horizon), w.desaturate, w.darken),
-    zenith: grey(new Color(s.zenith), w.desaturate, w.darken),
-    sun: new Color(s.sun),
-    fill: grey(new Color(s.fill), w.desaturate * 0.5, w.darken),
-    sunIntensity: s.sunIntensity * scale(w.sunScale),
-    fillIntensity: s.fillIntensity * scale(w.fillScale),
-    fogNear: s.fogNear * scale(w.fogScale),
-    fogFar: s.fogFar * scale(w.fogScale),
+    horizon: grey(new Color(s.horizon), w.desaturate, w.darken).lerp(DAWN.horizon, 0.95 * d),
+    zenith: grey(new Color(s.zenith), w.desaturate, w.darken).lerp(DAWN.zenith, 0.85 * d),
+    sun: new Color(s.sun).lerp(DAWN.sun, 0.95 * d),
+    fill: grey(new Color(s.fill), w.desaturate * 0.5, w.darken).lerp(DAWN.fill, 0.85 * d),
+    sunIntensity: s.sunIntensity * scale(w.sunScale) * (1 - 0.5 * d),
+    fillIntensity: s.fillIntensity * scale(w.fillScale) * (1 - 0.1 * d),
+    fogNear: s.fogNear * scale(w.fogScale) * (1 - 0.3 * d),
+    fogFar: s.fogFar * scale(w.fogScale) * (1 - 0.3 * d),
     groundMult: snowy ? new Color(1, 1, 1) : ratio(s.ground, SPRING.ground),
     snow: snowDepth(weather, day),
     pines: new Color(s.pines),
@@ -72,7 +84,7 @@ export function resolveLook(season: Season, weather: Weather, day: number): EnvL
     flowers: s.flowers ? 1 : 0,
     lakeShallow: new Color(s.lakeShallow),
     lakeDeep: new Color(s.lakeDeep),
-    mist: w.mistBoost,
+    mist: Math.max(w.mistBoost, 0.8 * d),
   };
 }
 

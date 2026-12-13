@@ -36,6 +36,7 @@ import { addInterior, type Interior, type InteriorView } from './environment/int
 import { addSkipping, type Skipping } from './environment/skipping';
 import { addSky } from './environment/sky';
 import { addSmoke } from './environment/smoke';
+import { addFishingGear, type FishingGear } from './environment/fishing';
 import { addWildlife, type Wildlife } from './environment/wildlife';
 
 /** What the scenery shows this frame, read from the simulation by the game view. */
@@ -52,6 +53,11 @@ export interface WorldView extends InteriorView {
   lamps: Lamps;
   /** Evening has settled in (supper is cooked): the sky eases toward dusk. */
   dusk: boolean;
+  /** The first light after sleep: rose-and-gold, misty, until the coffee or the dock. */
+  dawn: boolean;
+  /** The canoe (moored, or out on the water) and how fast it moves, for its bob and lean. */
+  canoe: { x: number; z: number; heading: number; boarded: boolean };
+  canoeSpeed: number;
   /** The lakeside firepit is burning. */
   firepitLit: boolean;
   /** The calendar's season and the day's weather, and which in-world day it is. */
@@ -76,6 +82,8 @@ export interface World {
   skipping: Skipping;
   /** Loons, deer, birds and fireflies (updated by the game view). */
   wildlife: Wildlife;
+  /** The cane rod, line and bobber off the end of the dock. */
+  fishing: FishingGear;
   /** Tap targets for the props, by id (the bed is picked by a box instead). */
   props: Partial<Record<PropId, Object3D>>;
   /** Tree trunks placed by the forest, for the ECS colliders. */
@@ -185,14 +193,16 @@ export function createWorld(): World {
   const interior = addInterior(scene, bag);
   const skipping = addSkipping(scene, bag);
   const wildlife = addWildlife(scene, bag);
+  const fishing = addFishingGear(scene, bag);
   const updateSmoke = addSmoke(scene, bag);
   const { group: woodpile, logs, material: logMat } = addWoodpile(scene, bag);
 
   const highlightColor = new Color('#ffb347');
   const black = new Color('#000000');
   const c = CABIN_BOUNDS;
-  const props: Partial<Record<PropId, Object3D>> = { woodpile };
+  const props: Partial<Record<PropId, Object3D>> = { woodpile, rod: fishing.rod };
   let duskLevel = 0;
+  let dawnLevel = 0;
   const syncProps = (): void => {
     Object.assign(props, interior.objects, grounds.objects);
     if (cabin.rocker) props.rocker = cabin.rocker;
@@ -210,6 +220,7 @@ export function createWorld(): World {
     grounds,
     skipping,
     wildlife,
+    fishing,
     props,
     trees: forest.colliders,
     cameraBlockers: [
@@ -223,7 +234,9 @@ export function createWorld(): World {
     update(focus, time, dt, view) {
       sky.follow(focus);
       // The season's and weather's look eases in over a few seconds, never pops.
-      const look = seasons.update(resolveLook(view.season, view.weather, view.day), dt);
+      // First light eases in over a few seconds after sleep, and clears just as gently.
+      dawnLevel += ((view.dawn ? 1 : 0) - dawnLevel) * (1 - Math.exp(-0.5 * dt));
+      const look = seasons.update(resolveLook(view.season, view.weather, view.day, dawnLevel), dt);
       sky.setLook(look);
       mountains.setLook(look);
       lake.setLook(look);
@@ -246,6 +259,8 @@ export function createWorld(): World {
         highlight: view.highlight,
         firepitLit: view.firepitLit,
         dusk: duskLevel,
+        canoe: view.canoe,
+        canoeSpeed: view.canoeSpeed,
       });
       const chairGlow = view.highlight === 'rocker' ? 0.14 + 0.08 * Math.sin(time * 3) : 0;
       cabin.update(time, dt, {

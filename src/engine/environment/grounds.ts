@@ -86,6 +86,10 @@ export interface GroundsView {
   firepitLit: boolean;
   /** 0 golden afternoon – 1 evening (the campfire shines brighter). */
   dusk: number;
+  /** The canoe: moored at the dock, or out on the water carrying the player. */
+  canoe: { x: number; z: number; heading: number; boarded: boolean };
+  /** How fast it is moving (m/s): it leans and rocks a little more. */
+  canoeSpeed: number;
 }
 
 export interface Grounds {
@@ -523,6 +527,7 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
       ['firepit', own(current.firepit)],
       ['dock', own(current.dock)],
       ['shed', own(current.shed.getObjectByName('ShedDoor') ?? current.shed)],
+      ['canoe', own(current.canoe)],
       ['stones', own(current.stones)],
     ];
     for (const [, mats] of tinted) clones.push(...mats);
@@ -614,6 +619,7 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
     objects.dock = current.dock;
     objects.shed = current.shed;
     objects.stones = current.stones;
+    objects.canoe = current.canoe;
   };
   syncObjects();
 
@@ -665,9 +671,16 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
 
       // The canoe bobs gently on its rope.
       const canoe = current.canoe;
-      canoe.position.y = WATER_Y + Math.sin(time * 0.9) * 0.025;
-      canoe.rotation.z = Math.sin(time * 0.7 + 1) * 0.03;
-      canoe.rotation.x = Math.sin(time * 0.55) * 0.015;
+      const afloat = view.canoe.boarded;
+      // Out on the water the canoe follows the player's paddling; moored it rides its rope.
+      if (afloat) canoe.position.set(view.canoe.x, canoe.position.y, view.canoe.z);
+      else canoe.position.set(CANOE.x, canoe.position.y, CANOE.z);
+      canoe.rotation.y = afloat ? view.canoe.heading : CANOE.rotation;
+      const rock = afloat ? 0.6 + view.canoeSpeed * 0.5 : 1;
+      canoe.position.y = WATER_Y + Math.sin(time * 0.9) * 0.025 * rock;
+      canoe.rotation.z = Math.sin(time * 0.7 + 1) * 0.03 * rock;
+      canoe.rotation.x =
+        Math.sin(time * 0.55) * 0.015 * rock - (afloat ? view.canoeSpeed * 0.015 : 0);
 
       // Soft glow on whatever is in reach.
       const pulse = 0.18 + 0.12 * Math.sin(time * 4);

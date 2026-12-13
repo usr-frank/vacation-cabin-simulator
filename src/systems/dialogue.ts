@@ -63,6 +63,13 @@ const DUSK: readonly string[] = [
   'Evening already. A lamp would be lovely about now.',
 ];
 
+/** First light, still misty: the companion's morning lines. */
+const DAWN: readonly string[] = [
+  'Look at that light on the water. Worth waking up for.',
+  'Mist on the lake already. Coffee, then the dock?',
+  'The whole cove is rose and gold. Don’t rush it.',
+];
+
 /** By the firepit while it burns. */
 const AT_CAMPFIRE: readonly string[] = [
   'Pull up a log. The fire’s just right.',
@@ -78,8 +85,13 @@ const COLD_STOVE: readonly string[] = [
 
 /** Stone-skipping banter down at the lake (not chore effects — thrown-stone outcomes). */
 export type StoneReaction = 'stone-plunk' | 'stone-skip' | 'stone-best';
+/** Reactions to the water: the canoe, the bobber, a catch. */
+export type WaterReaction = 'paddle' | 'cast' | 'catch';
 
-const REACTIONS: Record<ChoreEffect | 'warm-arrival' | StoneReaction, readonly string[]> = {
+const REACTIONS: Record<
+  ChoreEffect | 'warm-arrival' | StoneReaction | WaterReaction,
+  readonly string[]
+> = {
   'fire-lit': [
     'Ooh, a fire! Come warm your hands.',
     'That crackle is the best sound in the world.',
@@ -126,6 +138,17 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival' | StoneReaction, readonly s
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',
   ],
+  paddle: [
+    'Off you go! Mind the herons.',
+    'That canoe looks right on the water. Take your time.',
+    'I’ll wave from the dock.',
+  ],
+  cast: ['Good cast. Now the best part: waiting.', 'Bobber’s out. Nothing to do but breathe.'],
+  catch: [
+    'Ha! Look at that one. Let it go gently.',
+    'A fine fish. The lake is generous today.',
+    'Back in you go, friend.',
+  ],
   'stone-plunk': [
     'Nearly! These stones are fussy.',
     'Flatter and quicker — like you’re shooing it along the water.',
@@ -161,7 +184,9 @@ export function greetingLine(
   fireLit = false,
   lampsWanted = false,
   campfireLit = false,
+  dawn = false,
 ): string {
+  if (dawn && index % 2 === 1) return DAWN[Math.floor(index / 2) % DAWN.length] ?? 'Hi!';
   if (lampsWanted && index % 2 === 1) return DUSK[Math.floor(index / 2) % DUSK.length] ?? 'Hi!';
   const local =
     stop === 'stove_warmup' && !fireLit

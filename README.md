@@ -21,30 +21,46 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 9B, Stone-Skipping & Wildlife.**
+> **Status: Milestone 9C, Dawn on the Lake.**
 >
-> - **Skip stones at the lake.** Tap the little pile of flat stones by the dock to
->   step up to the water. Pull back and let go (a flick on a phone) to send a
->   stone skipping: flat and quick skips best, a high lob just plunks. Ripples
->   spread from every skip, with a soft "plip" for each and a "plunk" when it sinks.
->   Your companion cheers, and the game quietly keeps your personal best. There is
->   no score and no timer. Walk away when you are done.
-> - **Wildlife.** Loons drift (and dive) on the lake and call across the water.
->   Deer step out at the meadow's edge in the evening. Birds flit between the
->   pines, and fireflies wink round the campfire on summer evenings. The seasons
->   and weather decide who turns up: fewer loons and birds in rain and snow, no
->   fireflies in winter.
-> - Saves are now version 10 and remember your best skip. The bedtime recap
->   mentions the stones you skipped.
+> - **First light.** Every morning after you sleep begins at dawn: the cove is
+>   rose and gold under a soft mist, the birds start up, and your companion
+>   remarks on the light. It clears gently once you brew your coffee or step out
+>   onto the dock.
+> - **Paddle the canoe.** Tap the canoe moored beside the dock to climb in, then
+>   steer with the thumbstick (or WASD) round the misty cove. The oar dips make
+>   little ripples and a soft splash, and the canoe glides to a stop when you
+>   stop. A **Return to dock** button brings you back whenever you like. There
+>   is no timer and nowhere you have to go.
+> - **Fish from the dock.** Tap the cane rod at the dock's end, cast a bobber and
+>   wait as long as you please. When the bobber starts to tug, tap to reel in a
+>   trout, perch or sunfish. You always let it go again. The bedtime recap
+>   remembers what you caught and that you took the canoe out.
+> - Saves are now version 11 and remember your catches.
 >
-> **Earlier milestones:** four seasons and weather, with yard work and starry
-> nights (M9A); the living grounds with a lake, dock and campfire (M8B); the radio
-> with a record deck, kerosene lamps and dusk (M8A); a skillet supper, a porch sip
-> of coffee, the rocking chair and a bedtime recap (M7B); the Welcome Binder and
-> first-day paper nudges (M7A); an enterable cabin with a woodstove, pour-over
-> coffee, sweeping, a wall calendar and a bed (M6); a Blender-built A-frame cabin
-> and clearing; the character creator; a companion who strolls the clearing; an
-> entity-component architecture and versioned saves.
+> **Earlier milestones:** stone skipping and wildlife (M9B); four seasons and
+> weather, with yard work and starry nights (M9A); the living grounds with a
+> lake, dock and campfire (M8B); the radio with a record deck, kerosene lamps and
+> dusk (M8A); a skillet supper, a porch sip of coffee, the rocking chair and a
+> bedtime recap (M7B); the Welcome Binder and first-day paper nudges (M7A); an
+> enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
+> and a bed (M6); a Blender-built A-frame cabin and clearing; the character
+> creator; a companion who strolls the clearing; an entity-component
+> architecture and versioned saves.
+
+### Stone skipping and wildlife (Milestone 9B)
+
+- **Skip stones at the lake.** Tap the little pile of flat stones by the dock to
+  step up to the water. Pull back and let go (a flick on a phone) to send a
+  stone skipping: flat and quick skips best, a high lob just plunks. Ripples
+  spread from every skip, with a soft "plip" for each and a "plunk" when it sinks.
+  Your companion cheers, and the game quietly keeps your personal best. There is
+  no score and no timer. Walk away when you are done.
+- **Wildlife.** Loons drift (and dive) on the lake and call across the water.
+  Deer step out at the meadow's edge in the evening. Birds flit between the
+  pines, and fireflies wink round the campfire on summer evenings. The seasons
+  and weather decide who turns up: fewer loons and birds in rain and snow, no
+  fireflies in winter.
 
 ### Four seasons and weather (Milestone 9A)
 
@@ -278,7 +294,7 @@ serialize cleanly:
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 10.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 11.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
@@ -290,6 +306,7 @@ serialize cleanly:
   - v8 (adds the grounds: whether the campfire is burning, and if it was lit today)
   - v9 (adds the yard: which leaf piles and snow mounds are waiting to be cleared)
   - v10 (adds the lake: your best stone skip, and today's throws)
+  - v11 (adds your catches and whether you paddled today, and the dawn flag)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import

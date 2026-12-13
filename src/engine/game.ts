@@ -28,7 +28,8 @@ import { besidePlayer } from '../ecs/systems/interaction';
 import { throwFromDrag, throwStone } from '../ecs/systems/stoneSkip';
 import type { Entity, SystemRunner } from '../ecs/world';
 import type { CharacterConfig } from '../systems/character';
-import { isDusk } from '../systems/interior';
+import { isDawn, isDusk } from '../systems/interior';
+import { canoeSpeed } from '../ecs/systems/paddle';
 import type { PropId } from '../systems/props';
 import {
   ceilingAt,
@@ -289,7 +290,7 @@ export class GameView implements View {
       if (!rig) continue;
       this.place(e, rig, tilt);
       view.mount.update(dt, this.ecs.get(e, 'mover')?.speed ?? 0, {
-        sit: this.ecs.has(e, 'seated'),
+        sit: this.ecs.has(e, 'seated') || this.ecs.has(e, 'paddling'),
         sip: this.ecs.has(e, 'sipping'),
       });
     }
@@ -313,6 +314,9 @@ export class GameView implements View {
       radio: this.ecs.res.radio,
       lamps: this.ecs.res.lamps,
       dusk: isDusk(this.ecs.res.today),
+      dawn: isDawn(this.ecs.res.today),
+      canoe: this.ecs.res.canoe,
+      canoeSpeed: canoeSpeed(this.ecs),
       firepitLit: this.ecs.res.firepitLit,
       season: this.ecs.res.season,
       weather: this.ecs.res.weather,
@@ -320,6 +324,12 @@ export class GameView implements View {
       pendingPatches: this.ecs.res.yardPending,
       focusPatch: focus === null ? null : (this.ecs.get(focus, 'yardPatch')?.id ?? null),
     });
+    this.world.fishing.update(
+      this.ecs,
+      this.alpha,
+      this.ecs.res.time,
+      focus !== null && this.ecs.get(focus, 'prop')?.id === 'rod',
+    );
     this.world.skipping.update(this.ecs, this.alpha, this.ecs.res.time, input.pull);
     this.world.wildlife.update(
       this.ecs,
@@ -425,7 +435,11 @@ export class GameView implements View {
 
   /** Rain, wind, birds and crickets for today's weather (the mixer softens them indoors). */
   private seasonalMix(): Pick<AmbientMix, 'rain' | 'windScale' | 'birds' | 'crickets'> {
-    const sounds = seasonSounds(this.ecs.res.weather, isDusk(this.ecs.res.today));
+    const sounds = seasonSounds(
+      this.ecs.res.weather,
+      isDusk(this.ecs.res.today),
+      isDawn(this.ecs.res.today),
+    );
     return {
       rain: sounds.rain,
       windScale: sounds.wind,

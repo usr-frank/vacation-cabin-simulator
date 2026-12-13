@@ -66,6 +66,7 @@ export function greet(world: ClearingWorld, e: Entity, reason: 'near' | 'tap'): 
     fireLit(world),
     lampsWanted(world),
     world.res.firepitLit,
+    world.res.today.dawn,
   );
   speak(world, e, line, reason);
 }

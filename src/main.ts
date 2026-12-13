@@ -24,6 +24,8 @@ import { syncSeason } from './ecs/season';
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
 import { greet, react } from './ecs/systems/npcLoop';
+import { enterFishing, isFishing, tapFishing } from './ecs/systems/fishing';
+import { boardCanoe, isPaddling, returnToDock } from './ecs/systems/paddle';
 import { enterSkipping, isSkipping } from './ecs/systems/stoneSkip';
 import { SystemRunner } from './ecs/world';
 import { buildCharacter, prepareCharacter } from './engine/character/build';
@@ -53,8 +55,9 @@ import {
   markSeen,
   type GuideState,
 } from './systems/guide';
-import { calendarPage, checklist } from './systems/interior';
-import { recordThrow } from './systems/lake';
+import { CAST_COPY, catchMessage, NIBBLE_COPY } from './systems/fishing';
+import { calendarPage, checklist, endDawn } from './systems/interior';
+import { recordCatch, recordPaddle, recordThrow } from './systems/lake';
 import { seedYard } from './systems/yard';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
@@ -172,6 +175,11 @@ async function boot(): Promise<void> {
     },
     () => standUp(clearing.world, clearing.player),
     () => game.toggleSeatView(),
+    () => {
+      if (!isPaddling(clearing.world, clearing.player)) return;
+      returnToDock(clearing.world, clearing.player);
+      showToast('You tie up at the dock and step out onto the warm boards.');
+    },
   );
 
   const openCalendar = (): void => {
@@ -213,12 +221,28 @@ async function boot(): Promise<void> {
     );
   };
 
+  /** One tap while holding the rod: cast, wait a little longer, or reel in a bite. */
+  const fishTap = (): void => {
+    const r = tapFishing(clearing.world, clearing.player);
+    if (r.type === 'cast') {
+      showToast(CAST_COPY);
+      const npc = companionOf(clearing.world);
+      if (npc !== undefined) react(clearing.world, npc, 'cast');
+    } else if (r.type === 'wait') {
+      showToast(NIBBLE_COPY);
+    }
+  };
+
   const input = new InputController({
     element: canvas,
     joystick: ui.joystick,
     onTap: (x, y) => {
       const target = game.tap(x, y);
-      if (target === undefined) return;
+      if (target === undefined) {
+        // With the rod in hand, a tap anywhere on the water is the next cast or reel.
+        if (isFishing(clearing.world, clearing.player)) fishTap();
+        return;
+      }
       const outcome = interact(clearing.world, target);
       switch (outcome.type) {
         case 'too-far':
@@ -255,6 +279,29 @@ async function boot(): Promise<void> {
           break;
         case 'note':
           showToast(NOTE_COPY[outcome.note], true);
+          break;
+        case 'paddle':
+          if (isPaddling(clearing.world, clearing.player)) break;
+          boardCanoe(clearing.world, clearing.player);
+          state = { ...state, lake: recordPaddle(state.lake) };
+          persist(state);
+          showToast(
+            'You climb into the canoe and push off. Steer with the thumbstick; there is no hurry at all.',
+            true,
+          );
+          {
+            const npc = companionOf(clearing.world);
+            if (npc !== undefined) react(clearing.world, npc, 'paddle');
+          }
+          break;
+        case 'fish':
+          if (isPaddling(clearing.world, clearing.player)) {
+            showToast('Tie up at the dock first, then pick up the rod.');
+            break;
+          }
+          if (!isFishing(clearing.world, clearing.player))
+            enterFishing(clearing.world, clearing.player);
+          fishTap();
           break;
         case 'yard': {
           const result = clearYardPatch(state, outcome.patch);
@@ -324,6 +371,24 @@ async function boot(): Promise<void> {
         } else if (npc !== undefined) {
           react(clearing.world, npc, outcome === 'plunk' ? 'stone-plunk' : 'stone-skip');
         }
+      } else if (ev.type === 'oar-dip') {
+        world.skipping.splash(ev.x, ev.z);
+        audio.paddle();
+      } else if (ev.type === 'fish-cast') {
+        world.skipping.splash(ev.x, ev.z);
+        audio.plunk(true);
+      } else if (ev.type === 'fish-bite') {
+        world.skipping.splash(ev.x, ev.z);
+        audio.plip(0);
+      } else if (ev.type === 'fish-caught') {
+        state = { ...state, lake: recordCatch(state.lake, ev.kind) };
+        persist(state);
+        showToast(catchMessage(ev.kind, state.lake.fish[ev.kind]), true);
+        const npc = companionOf(clearing.world);
+        if (npc !== undefined) react(clearing.world, npc, 'catch');
+      } else if (ev.type === 'dawn-over') {
+        const next = endDawn(state.interior);
+        if (next !== state.interior) commit({ ...state, interior: next });
       } else if (ev.type === 'critter-call') {
         const p = clearing.world.get(clearing.player, 'transform');
         const d = p ? Math.hypot(p.x - ev.x, p.z - ev.z) : 40;
@@ -481,6 +546,12 @@ async function boot(): Promise<void> {
         props: PROPS,
         inside: () => game.inside,
         seated: () => isSeated(clearing.world, clearing.player),
+        lake: {
+          board: () => boardCanoe(clearing.world, clearing.player),
+          dock: () => returnToDock(clearing.world, clearing.player),
+          fish: () => enterFishing(clearing.world, clearing.player),
+          tap: () => tapFishing(clearing.world, clearing.player),
+        },
         seatView: () => game.seatViewMode,
         grounds: () => state.grounds,
         card: () => (isCardOpen() ? ui.cardTitle.textContent : null),
@@ -498,9 +569,10 @@ async function boot(): Promise<void> {
         audio.setMix(game.ambientMix());
         pills.set(
           ui.hud.hidden || isCardOpen()
-            ? { sip: false, stand: false, view: null }
+            ? { sip: false, stand: false, ret: false, view: null }
             : {
                 sip: canSip(clearing.world, clearing.player),
+                ret: isPaddling(clearing.world, clearing.player),
                 stand: isSeated(clearing.world, clearing.player),
                 view: isSeated(clearing.world, clearing.player)
                   ? game.seatViewMode === 'first'

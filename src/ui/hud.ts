@@ -30,6 +30,7 @@ export const ui = {
   pillSip: byId<HTMLButtonElement>('pill-sip'),
   pillStand: byId<HTMLButtonElement>('pill-stand'),
   pillView: byId<HTMLButtonElement>('pill-view'),
+  pillReturn: byId<HTMLButtonElement>('pill-return'),
 };
 
 export type MenuAction = 'binder' | 'edit' | 'new' | 'export' | 'import' | 'close';
