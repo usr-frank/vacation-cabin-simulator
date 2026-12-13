@@ -21,34 +21,32 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 8B, Polish Fixes & The Living Grounds.**
+> **Status: Milestone 9A, Four Seasons & Weather.**
 >
-> - **The grounds open up.** Past the meadow the land dips to a misty lake under
->   layered blue mountains. A dirt path winds past a stone firepit to a
->   weathered dock with a red canoe moored alongside.
-> - **A timber tool shed** stands behind the cabin. Its lean-to shelters an ATV
->   and a lawn mower, with garden tools racked by the wall. Ferns, wildflowers,
->   fallen logs, reeds and shore rocks line the trails.
-> - **Campfire:** tap the firepit to light it with two logs from your woodpile.
->   You get warm, flickering light, sparks, a curl of smoke, a soft crackle and
->   a paper note. Your companion likes to warm up by it, and the bedtime recap
->   remembers it.
-> - **Walk out onto the dock** (the water itself stays off-limits). Tap the dock
->   or the shed door for a short note.
-> - **The rocking chair** now drops you into a gentle first-person view that
->   sways with the chair. A **Third person** pill next to **Stand up** switches
->   the view. The chair no longer glows while you sit in it, and you sit on the
->   cushion with your arms on the armrests instead of through them.
-> - **The bed** glows softly when it is in reach, like the other props.
-> - Saves are now version 8 and remember the campfire.
+> - **The year turns.** The wall calendar moves through spring, summer, autumn and
+>   winter, 28 days each. Sky, light, fog, ground, ferns, wildflowers and the lake
+>   all change with the season, easing in over a few seconds each morning.
+> - **Weather** is different every day but never random: the same day always has
+>   the same weather. Spring rain, summer sun, autumn wind, winter snow and misty
+>   mornings, each with its own light and sound (rain on the leaves, wind in the
+>   pines, birdsong by day, crickets on summer evenings). The calendar shows the
+>   day's weather, and your morning note mentions it.
+> - **Yard work.** In autumn, leaf piles gather round the clearing; in winter,
+>   snow mounds. Tap one to rake or shovel it away. There is no hurry: an ignored
+>   pile costs nothing, and spring melts them all. The bedtime recap remembers.
+> - **Snow lies on the cabin roof,** the firepit benches and the fallen logs, and
+>   deepens through winter.
+> - **Starry nights.** After supper on a clear evening the stars come out over the
+>   campfire.
+> - Saves are now version 9 and remember the yard.
 >
-> **Earlier milestones:** the radio with a record deck, kerosene lamps and dusk
-> (M8A); a skillet supper, a porch sip of coffee, the rocking chair and a
-> bedtime recap (M7B); the Welcome Binder and first-day paper nudges (M7A); an
-> enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
-> and a bed (M6); a Blender-built A-frame cabin and clearing; the character
-> creator; a companion who strolls the clearing; an entity-component
-> architecture and versioned saves.
+> **Earlier milestones:** the living grounds with a lake, dock and campfire (M8B);
+> the radio with a record deck, kerosene lamps and dusk (M8A); a skillet supper, a
+> porch sip of coffee, the rocking chair and a bedtime recap (M7B); the Welcome
+> Binder and first-day paper nudges (M7A); an enterable cabin with a woodstove,
+> pour-over coffee, sweeping, a wall calendar and a bed (M6); a Blender-built
+> A-frame cabin and clearing; the character creator; a companion who strolls the
+> clearing; an entity-component architecture and versioned saves.
 
 ## The cabin interior
 
@@ -264,7 +262,7 @@ serialize cleanly:
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 8.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 9.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
@@ -274,6 +272,7 @@ serialize cleanly:
   - v6 (adds today's rituals: a skillet supper, a sip of coffee, the rocking chair)
   - v7 (adds the kerosene lamps and the radio station, plus two rituals)
   - v8 (adds the grounds: whether the campfire is burning, and if it was lit today)
+  - v9 (adds the yard: which leaf piles and snow mounds are waiting to be cleared)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import
@@ -286,7 +285,7 @@ serialize cleanly:
 
 - [Three.js](https://threejs.org/) `WebGPURenderer` (falls back to WebGL 2 on its own)
 - TypeScript (strict) + [Vite](https://vite.dev/) + [Vitest](https://vitest.dev/)
-- Web Audio API for procedural ambience (wind, stove and campfire crackle, skillet sizzle, chair creak) and a procedural radio (folk, record, weather)
+- Web Audio API for procedural ambience (wind, rain, birds, crickets, stove and campfire crackle, skillet sizzle, chair creak) and a procedural radio (folk, record, weather)
 - IndexedDB for saves
 
 ## Getting started
