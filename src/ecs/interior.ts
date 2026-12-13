@@ -20,8 +20,9 @@ import {
   PROPS,
   ROCKER_SEAT,
   ROCKER_STAND,
-  sipSpot,
   SHED,
+  sipSpot,
+  SKIP_STONES,
   SKILLET_TOP,
   WOODPILE,
 } from '../systems/layout';
@@ -134,6 +135,14 @@ const DEFS: Record<PropId, PropDef> = {
     z: SHED.z + SHED.halfD,
     rotation: 0,
   },
+  stones: {
+    label: 'skipping stones',
+    reach: 2.6,
+    action: { type: 'skip' },
+    x: SKIP_STONES.x,
+    z: SKIP_STONES.z,
+    rotation: 0,
+  },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -153,6 +162,7 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   firepit: 0.35,
   dock: 0.25,
   shed: 1.2,
+  stones: 0.15,
 };
 
 /** Spawns every prop, with its household state from the save. */

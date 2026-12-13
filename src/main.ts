@@ -23,6 +23,7 @@ import {
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
 import { greet, react } from './ecs/systems/npcLoop';
+import { enterSkipping, isSkipping } from './ecs/systems/stoneSkip';
 import { SystemRunner } from './ecs/world';
 import { buildCharacter, prepareCharacter } from './engine/character/build';
 import { partSetStats } from './engine/character/parts';
@@ -51,6 +52,7 @@ import {
   type GuideState,
 } from './systems/guide';
 import { calendarPage, checklist } from './systems/interior';
+import { createLake, lakeRecap, overnightLake, recordThrow, type LakeState } from './systems/lake';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
@@ -101,6 +103,11 @@ async function boot(): Promise<void> {
 
   /** Whether the player is inside the cabin (kept up to date by the game view). */
   let insideNow = false;
+  /**
+   * Stone-skipping record, session-local until the v10 schema step lands (M9A owns
+   * v9): `lake` joins the save after the rebase — see src/systems/lake.ts.
+   */
+  let lake: LakeState = createLake();
   const nudge = new Nudge(() => {
     state = { ...state, guide: dismissGuide(state.guide) };
     persist(state);
@@ -185,7 +192,7 @@ async function boot(): Promise<void> {
     input.setEnabled(false);
     openCard(
       'Turn in for the night?',
-      restBody(todayRecap(state)),
+      restBody([...lakeRecap(lake), ...todayRecap(state)]),
       [
         { label: 'Not yet' },
         {
@@ -193,6 +200,7 @@ async function boot(): Promise<void> {
           primary: true,
           onClick: () => {
             const morning = restUntilMorning(state);
+            lake = overnightLake(lake);
             blink(true);
             // Swap the day while the screen is dark.
             window.setTimeout(() => {
@@ -239,6 +247,14 @@ async function boot(): Promise<void> {
         case 'binder':
           openWelcomeBinder();
           break;
+        case 'skip':
+          if (isSkipping(clearing.world, clearing.player)) {
+            showToast('Pull back, then let go — flat and quick skips best.');
+          } else {
+            enterSkipping(clearing.world, clearing.player);
+            showToast('Pull back and flick to send a stone skipping. Walk away when you’re done.');
+          }
+          break;
         case 'note':
           showToast(NOTE_COPY[outcome.note], true);
           break;
@@ -284,6 +300,28 @@ async function boot(): Promise<void> {
           state = { ...state, companion: { ...state.companion, stop: ev.stop } };
           persist(state);
         }
+      } else if (ev.type === 'stone-skip') {
+        world.skipping.splash(ev.x, ev.z);
+        audio.plip(ev.skips);
+      } else if (ev.type === 'stone-sunk') {
+        if (ev.water) world.skipping.splash(ev.x, ev.z, true);
+        audio.plunk(ev.water);
+        const { lake: next, outcome } = recordThrow(lake, ev.skips);
+        lake = next;
+        const npc = companionOf(clearing.world);
+        if (outcome === 'new-best') {
+          showToast(
+            `A new personal best — ${ev.skips} ${ev.skips === 1 ? 'skip' : 'skips'}!`,
+            true,
+          );
+          if (npc !== undefined) react(clearing.world, npc, 'stone-best');
+        } else if (npc !== undefined) {
+          react(clearing.world, npc, outcome === 'plunk' ? 'stone-plunk' : 'stone-skip');
+        }
+      } else if (ev.type === 'critter-call') {
+        const p = clearing.world.get(clearing.player, 'transform');
+        const d = p ? Math.hypot(p.x - ev.x, p.z - ev.z) : 40;
+        audio.loonCall(Math.min(1, Math.max(0.2, 26 / Math.max(8, d))));
       }
     }
   };

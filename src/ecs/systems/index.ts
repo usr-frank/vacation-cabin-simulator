@@ -6,6 +6,8 @@ import { interactionSystem } from './interaction';
 import { movementSystem } from './movement';
 import { npcLoopSystem } from './npcLoop';
 import { playerControlSystem } from './playerControl';
+import { stoneSkipSystem } from './stoneSkip';
+import { wildlifeSystem } from './wildlife';
 
 function clockSystem(world: ClearingWorld, dt: number): void {
   world.res.time += dt;
@@ -19,5 +21,7 @@ export const CLEARING_SYSTEMS: readonly System<ClearingWorld>[] = [
   npcLoopSystem,
   movementSystem,
   collisionSystem,
+  wildlifeSystem,
+  stoneSkipSystem,
   interactionSystem,
 ];

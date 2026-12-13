@@ -26,8 +26,10 @@ import { addGrounds, type Grounds } from './environment/grounds';
 import { addLake } from './environment/lake';
 import { addMountains } from './environment/mountains';
 import { addInterior, type Interior, type InteriorView } from './environment/interior';
+import { addSkipping, type Skipping } from './environment/skipping';
 import { addSky } from './environment/sky';
 import { addSmoke } from './environment/smoke';
+import { addWildlife, type Wildlife } from './environment/wildlife';
 
 /** What the scenery shows this frame, read from the simulation by the game view. */
 export interface WorldView extends InteriorView {
@@ -56,6 +58,10 @@ export interface World {
   cabin: Cabin;
   interior: Interior;
   grounds: Grounds;
+  /** Thrown stones, ripple rings and the pull-back aim arc (updated by the game view). */
+  skipping: Skipping;
+  /** Loons, deer, birds and fireflies (updated by the game view). */
+  wildlife: Wildlife;
   /** Tap targets for the props, by id (the bed is picked by a box instead). */
   props: Partial<Record<PropId, Object3D>>;
   /** Tree trunks placed by the forest, for the ECS colliders. */
@@ -159,6 +165,8 @@ export function createWorld(): World {
   const grounds = addGrounds(scene, bag);
   const cabin = addCabin(scene);
   const interior = addInterior(scene, bag);
+  const skipping = addSkipping(scene, bag);
+  const wildlife = addWildlife(scene, bag);
   const updateSmoke = addSmoke(scene, bag);
   const { group: woodpile, logs, material: logMat } = addWoodpile(scene, bag);
 
@@ -182,6 +190,8 @@ export function createWorld(): World {
     cabin,
     interior,
     grounds,
+    skipping,
+    wildlife,
     props,
     trees,
     cameraBlockers: [
@@ -224,6 +234,8 @@ export function createWorld(): World {
     dispose() {
       interior.dispose();
       grounds.dispose();
+      skipping.dispose();
+      wildlife.dispose();
       disposeObject(scene);
       bag.dispose();
     },

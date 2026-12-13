@@ -63,6 +63,94 @@ export class AmbientAudio {
     void this.ctx?.resume();
   }
 
+  /**
+   * A skipping stone's little water blip, a touch lower each bounce: the "plip"
+   * before the final "plunk".
+   */
+  plip(skip = 0): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    const f0 = 820 - Math.min(10, skip) * 45;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 0.5, now + 0.09);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /** The bloop when a stone runs out of skips (or a thud when it misses the water). */
+  plunk(water = true): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(water ? 300 : 210, now);
+    osc.frequency.exponentialRampToValueAtTime(water ? 85 : 120, now + 0.24);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(water ? 0.2 : 0.1, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.34);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /** A loon's far-off wail across the lake: a slow gliding tremolo, softer when distant. */
+  loonCall(level = 1): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const length = 1.5 + Math.random() * 0.4;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    // The classic yodel: up, a little shiver at the top, then back down.
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.linearRampToValueAtTime(920, now + length * 0.35);
+    osc.frequency.linearRampToValueAtTime(880, now + length * 0.6);
+    osc.frequency.linearRampToValueAtTime(540, now + length);
+    const tremble = ctx.createOscillator();
+    tremble.frequency.value = 7;
+    const depth = ctx.createGain();
+    depth.gain.value = 20;
+    tremble.connect(depth).connect(osc.frequency);
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 1150;
+    band.Q.value = 1.1;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.05 * level, now + length * 0.3);
+    gain.gain.linearRampToValueAtTime(0.0001, now + length);
+    osc.connect(band).connect(gain).connect(ctx.destination);
+    osc.start(now);
+    tremble.start(now);
+    osc.stop(now + length + 0.05);
+    tremble.stop(now + length + 0.05);
+    osc.onended = () => {
+      osc.disconnect();
+      tremble.disconnect();
+      depth.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
+  }
+
   /** Eases the mix toward `mix` (cheap: only touches the graph when it changes). */
   setMix(mix: AmbientMix): void {
     const ctx = this.ctx;

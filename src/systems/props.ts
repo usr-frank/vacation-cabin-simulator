@@ -17,5 +17,6 @@ export const PROP_IDS = [
   'firepit',
   'dock',
   'shed',
+  'stones',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];

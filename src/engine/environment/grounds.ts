@@ -504,6 +504,7 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
       ['firepit', own(current.firepit)],
       ['dock', own(current.dock)],
       ['shed', own(current.shed.getObjectByName('ShedDoor') ?? current.shed)],
+      ['stones', own(current.stones)],
     ];
     for (const [, mats] of tinted) clones.push(...mats);
   };
@@ -593,6 +594,7 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
     objects.firepit = current.firepit;
     objects.dock = current.dock;
     objects.shed = current.shed;
+    objects.stones = current.stones;
   };
   syncObjects();
 

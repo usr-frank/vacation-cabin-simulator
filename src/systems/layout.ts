@@ -246,6 +246,12 @@ export const DOCK = { x: -6.4, z0: 18.6, z1: 27.2, halfWidth: 0.8, y: 0.05 } as 
 export const CANOE: Placement = { x: DOCK.x + 1.55, z: 25.4, rotation: 0.08 };
 /** A little pile of flat stones on the shore by the dock, saved for stone skipping. */
 export const SKIP_STONES = { x: -4.5, z: 21.3 } as const;
+/** Where the player stands to skip them: beside the pile, facing the open lake. */
+export const SKIP_THROW = {
+  x: -4.8,
+  z: 21.7,
+  heading: Math.atan2(-10 - -4.8, 45 - 21.7), // toward the middle of the big pool
+} as const;
 
 /** The stone firepit, with log benches round it, looking out toward the lake. */
 export const FIREPIT = { x: 2.8, z: 15.6, r: 0.85 } as const;

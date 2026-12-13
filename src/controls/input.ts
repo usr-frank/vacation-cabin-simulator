@@ -8,6 +8,10 @@ export interface InputState {
   move: { x: number; y: number };
   /** CSS pixels dragged since the last consume(). */
   look: { x: number; y: number };
+  /** While in throw mode: the pull-back drag in flight, as a vector from touch-down (px). */
+  pull: { dx: number; dy: number } | null;
+  /** Fired once when a throw drag ends: its vector plus the flick's release speed (px/s). */
+  release: { dx: number; dy: number; flick: number } | null;
 }
 
 export interface InputOptions {
@@ -29,11 +33,27 @@ interface LookPointer {
   startTime: number;
 }
 
+/** A throw drag (pull-and-flick): like a look pointer, plus recent positions to time the flick. */
+interface ThrowPointer extends LookPointer {
+  samples: { t: number; x: number; y: number }[];
+}
+
+/** Window (ms) over which the flick's release speed is measured. */
+const FLICK_WINDOW = 130;
+
 export class InputController {
-  private readonly state: InputState = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 } };
+  private readonly state: InputState = {
+    move: { x: 0, y: 0 },
+    look: { x: 0, y: 0 },
+    pull: null,
+    release: null,
+  };
   private readonly keys = new Set<string>();
   private stick: { id: number; originX: number; originY: number } | undefined;
   private lookPtr: LookPointer | undefined;
+  private throwPtr: ThrowPointer | undefined;
+  private released: { dx: number; dy: number; flick: number } | null = null;
+  private throwMode = false;
   private readonly knob: HTMLElement | null;
   private readonly abort = new AbortController();
   private enabled = true;
@@ -64,9 +84,24 @@ export class InputController {
       this.keys.clear();
       this.stick = undefined;
       this.lookPtr = undefined;
+      this.throwPtr = undefined;
+      this.released = null;
       this.state.move.x = this.state.move.y = 0;
       this.state.look.x = this.state.look.y = 0;
       this.opts.joystick.classList.remove('active');
+    }
+  }
+
+  /**
+   * Throw mode (the stone-skipping stance): right-side and mouse drags pull back a
+   * throw instead of turning the camera. The left thumbstick still works, so a
+   * push on it is how the player walks away.
+   */
+  setThrowMode(on: boolean): void {
+    this.throwMode = on;
+    if (!on) {
+      this.throwPtr = undefined;
+      this.released = null;
     }
   }
 
@@ -74,12 +109,18 @@ export class InputController {
   consume(): InputState {
     const kx = this.axis('KeyD', 'ArrowRight') - this.axis('KeyA', 'ArrowLeft');
     const ky = this.axis('KeyW', 'ArrowUp') - this.axis('KeyS', 'ArrowDown');
+    const throwPtr = this.throwPtr;
     const out: InputState = {
       move: this.stick ? { ...this.state.move } : normalize(kx, ky),
       look: { ...this.state.look },
+      pull: throwPtr
+        ? { dx: throwPtr.lastX - throwPtr.startX, dy: throwPtr.lastY - throwPtr.startY }
+        : null,
+      release: this.released,
     };
     this.state.look.x = 0;
     this.state.look.y = 0;
+    this.released = null;
     return out;
   }
 
@@ -100,6 +141,20 @@ export class InputController {
       this.opts.joystick.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       this.opts.joystick.classList.add('active');
       this.setKnob(0, 0);
+      return;
+    }
+    if (this.throwMode) {
+      if (!this.throwPtr) {
+        this.throwPtr = {
+          id: e.pointerId,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          startX: e.clientX,
+          startY: e.clientY,
+          startTime: performance.now(),
+          samples: [{ t: performance.now(), x: e.clientX, y: e.clientY }],
+        };
+      }
       return;
     }
     if (!this.lookPtr) {
@@ -131,6 +186,12 @@ export class InputController {
       this.state.look.y += e.clientY - this.lookPtr.lastY;
       this.lookPtr.lastX = e.clientX;
       this.lookPtr.lastY = e.clientY;
+    } else if (this.throwPtr?.id === e.pointerId) {
+      this.throwPtr.lastX = e.clientX;
+      this.throwPtr.lastY = e.clientY;
+      const s = this.throwPtr.samples;
+      s.push({ t: performance.now(), x: e.clientX, y: e.clientY });
+      while (s.length > 1 && (s[0]?.t ?? 0) < performance.now() - FLICK_WINDOW) s.shift();
     }
   }
 
@@ -148,6 +209,28 @@ export class InputController {
         e.type === 'pointerup' &&
         moved < TAP_MAX_MOVE &&
         performance.now() - p.startTime < TAP_MAX_MS
+      ) {
+        this.opts.onTap(e.clientX, e.clientY);
+      }
+    } else if (this.throwPtr?.id === e.pointerId) {
+      const p = this.throwPtr;
+      this.throwPtr = undefined;
+      const dx = e.clientX - p.startX;
+      const dy = e.clientY - p.startY;
+      const now = performance.now();
+      const s = p.samples;
+      const first = s.find((q) => q.t >= now - FLICK_WINDOW) ?? s[0];
+      const elapsed = Math.max(16, now - (first?.t ?? p.startTime));
+      const flick =
+        (Math.hypot(e.clientX - (first?.x ?? p.startX), e.clientY - (first?.y ?? p.startY)) /
+          elapsed) *
+        1000;
+      if (e.type === 'pointerup' && (Math.hypot(dx, dy) >= TAP_MAX_MOVE || flick > 500)) {
+        this.released = { dx, dy, flick };
+      } else if (
+        e.type === 'pointerup' &&
+        Math.hypot(dx, dy) < TAP_MAX_MOVE &&
+        now - p.startTime < TAP_MAX_MS
       ) {
         this.opts.onTap(e.clientX, e.clientY);
       }
