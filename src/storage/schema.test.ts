@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
 import { createGrounds } from '../systems/grounds';
+import { seedYard } from '../systems/yard';
 import { createGuide } from '../systems/guide';
 import { createInterior, freshDay } from '../systems/interior';
 import { createInitialState } from '../systems/state';
@@ -15,6 +16,7 @@ import {
   migrateV5toV6,
   migrateV6toV7,
   migrateV7toV8,
+  migrateV8toV9,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
@@ -23,6 +25,7 @@ import {
   type SaveV5,
   type SaveV6,
   type SaveV7,
+  type SaveV8,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -302,7 +305,45 @@ describe('migration steps', () => {
 
   it('v7 → v8 ignores a grounds field v7 never had, even if it sneaks in', () => {
     const odd = { ...structuredClone(v7), grounds: { firepit: { lit: true } } } as SaveV7;
-    expect(migrateV7toV8(odd).grounds).toEqual(createGrounds());
+    expect(migrateV7toV8(odd).grounds).toEqual({ firepit: { lit: false }, campfireToday: false });
+  });
+
+  it('v8 → v9 keeps everything and adds a yard seeded from the day', () => {
+    const v8 = migrateV7toV8(structuredClone(v7));
+    const out = migrateV8toV9(deepFreeze(structuredClone(v8)));
+    expect(out.schemaVersion).toBe(9);
+    expect(out.interior).toEqual(v8.interior);
+    expect(out.guide).toEqual(v8.guide);
+    expect(out.companion).toEqual(v8.companion);
+    expect(out.grounds.firepit).toEqual(v8.grounds.firepit);
+    expect(out.grounds.yard).toEqual(seedYard(v8.day));
+  });
+
+  it('v8 → v9 starts a winter save with snow mounds and a spring save with none', () => {
+    const v8 = migrateV7toV8(structuredClone(v7));
+    expect(migrateV8toV9({ ...v8, day: 1 }).grounds.yard.pending).toEqual([]);
+    expect(migrateV8toV9({ ...v8, day: 29 + 28 * 2 }).grounds.yard.pending.length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it('v8 → v9 ignores a yard v8 never had, even if it sneaks in', () => {
+    const v8 = migrateV7toV8(structuredClone(v7));
+    const odd = { ...v8, grounds: { ...v8.grounds, yard: { pending: ['porch-steps'] } } } as SaveV8;
+    expect(migrateV8toV9({ ...odd, day: 1 }).grounds.yard).toEqual({ pending: [], doneToday: 0 });
+  });
+
+  it('repairs a broken yard instead of rejecting the save', () => {
+    const saved = migrateSave(structuredClone(v7));
+    if (!saved) throw new Error('expected a save');
+    const bad = {
+      ...saved.grounds,
+      yard: { pending: ['nope', 'porch-steps', 'porch-steps'], doneToday: -3 },
+    };
+    expect(migrateSave({ ...saved, grounds: bad })?.grounds.yard).toEqual({
+      pending: ['porch-steps'],
+      doneToday: 0,
+    });
   });
 
   it('never mutates its input (frozen inputs would throw)', () => {
@@ -419,7 +460,11 @@ describe('migrateSave', () => {
         lamps: { table: true, porch: false },
         radio: 'weather' as const,
       },
-      grounds: { firepit: { lit: true }, campfireToday: true },
+      grounds: {
+        firepit: { lit: true },
+        campfireToday: true,
+        yard: { pending: ['front-path' as const], doneToday: 1 },
+      },
     };
     expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
   });

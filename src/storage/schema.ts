@@ -14,6 +14,8 @@
 //                                             { schemaVersion: 7 } Milestone 8A
 //   v8  v7 + grounds (the lakeside firepit, and today's campfire)
 //                                             { schemaVersion: 8 } Milestone 8B
+//   v9  grounds gain a yard (autumn leaf piles, winter snow mounds)
+//                                             { schemaVersion: 9 } Milestone 9A
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -22,10 +24,17 @@
 import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
-import { createGrounds, sanitizeGrounds, type GroundsState } from '../systems/grounds';
+import { sanitizeGrounds, type GroundsState } from '../systems/grounds';
+import { seedYard } from '../systems/yard';
 import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
+
+/** The v8 grounds, frozen so later changes can't alter the v8 → v9 step. */
+export interface GroundsV8 {
+  firepit: { lit: boolean };
+  campfireToday: boolean;
+}
 
 export interface GuestbookEntry {
   day: number;
@@ -126,11 +135,21 @@ export interface SaveV8 extends SaveBase {
   interior: InteriorState;
   guide: GuideState;
   /** Outside the clearing: the lakeside firepit (lit or cold) and today's campfire. */
+  grounds: GroundsV8;
+}
+
+export interface SaveV9 extends SaveBase {
+  schemaVersion: 9;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  guide: GuideState;
+  /** The firepit, today's campfire, and the yard's leaf piles or snow mounds. */
   grounds: GroundsState;
 }
 
 /** The current save format. */
-export type SaveData = SaveV8;
+export type SaveData = SaveV9;
 
 type Obj = Record<string, unknown>;
 
@@ -329,7 +348,32 @@ export function migrateV7toV8(v: SaveV7): SaveV8 {
       radio: i.radio,
     },
     guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
-    grounds: createGrounds(),
+    grounds: { firepit: { lit: false }, campfireToday: false },
+  };
+}
+
+/** v8 → v9: the yard arrives, seeded from the season the save is in. */
+export function migrateV8toV9(v: SaveV8): SaveV9 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 9,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...i.today },
+      calendarDay: i.calendarDay,
+      lamps: { ...i.lamps },
+      radio: i.radio,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+    grounds: {
+      firepit: { lit: v.grounds.firepit.lit },
+      campfireToday: v.grounds.campfireToday,
+      yard: seedYard(v.day),
+    },
   };
 }
 
@@ -342,6 +386,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   5: migrateV5toV6,
   6: migrateV6toV7,
   7: migrateV7toV8,
+  8: migrateV8toV9,
 };
 
 /**

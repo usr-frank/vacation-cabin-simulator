@@ -30,6 +30,9 @@ import {
   type FirepitOutcome,
 } from './grounds';
 import { isDusk } from './interior';
+import { seasonOf } from './season';
+import { weatherNote, weatherOn } from './weather';
+import { clearPatch, yardKind, yardMessage, type YardPatchId } from './yard';
 import type { GameState } from './state';
 
 export type ChoreId =
@@ -56,7 +59,8 @@ export type ChoreEffect =
   | 'rocking'
   | 'lamp'
   | 'radio'
-  | 'campfire';
+  | 'campfire'
+  | 'yard';
 
 export interface ChoreResult {
   state: GameState;
@@ -131,7 +135,10 @@ const FIREPIT_COPY: Record<FirepitOutcome, string> = {
 
 /** Today's warm recap lines, indoors and out. */
 export function todayRecap(state: GameState): string[] {
-  return dayRecap(state.interior.today, groundsRecap(state.grounds));
+  return dayRecap(
+    state.interior.today,
+    groundsRecap(state.grounds, state.day, isDusk(state.interior.today)),
+  );
 }
 
 export function performChore(state: GameState, chore: ChoreId): ChoreResult {
@@ -253,9 +260,9 @@ export function restUntilMorning(state: GameState): ChoreResult & { recap: strin
       ...state,
       day,
       interior: overnight(state.interior),
-      grounds: overnightGrounds(),
+      grounds: overnightGrounds(state.grounds, state.day),
     },
-    message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season}`,
+    message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season} ${weatherNote(weatherOn(day))}`,
     paper: true,
     recap,
   };
@@ -269,4 +276,21 @@ export function readCalendar(state: GameState): { state: GameState; torn: number
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Rake leaves or shovel snow at one yard patch. Only in autumn and winter. */
+export function clearYardPatch(state: GameState, id: YardPatchId): ChoreResult {
+  const season = seasonOf(state.day);
+  const kind = yardKind(season);
+  if (kind === null) return { state, message: 'Nothing to rake or shovel just now.' };
+  const r = clearPatch(state.grounds.yard, id, season);
+  if (r.outcome !== 'cleared') {
+    return { state, message: yardMessage(kind, 'clean', state.day) };
+  }
+  return {
+    state: { ...state, grounds: { ...state.grounds, yard: r.yard } },
+    message: yardMessage(kind, 'cleared', state.day + r.yard.doneToday),
+    paper: true,
+    effect: 'yard',
+  };
 }

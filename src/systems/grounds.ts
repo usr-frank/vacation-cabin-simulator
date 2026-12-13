@@ -2,6 +2,10 @@
 // from the woodpile), plus a few friendly notes for the dock and the tool shed.
 // Pure, serializable rules: no Three.js, no DOM.
 
+import { createYard, overnightYard, sanitizeYard, yardRecap, type YardState } from './yard';
+import { seasonOf } from './season';
+import { weatherOn } from './weather';
+
 /** Split logs it takes to light the firepit. */
 export const FIREPIT_LOGS = 2;
 
@@ -10,10 +14,12 @@ export interface GroundsState {
   firepit: { lit: boolean };
   /** Today: a campfire was lit (for the bedtime recap). */
   campfireToday: boolean;
+  /** Leaf piles and snow mounds round the clearing (autumn and winter). */
+  yard: YardState;
 }
 
 export function createGrounds(): GroundsState {
-  return { firepit: { lit: false }, campfireToday: false };
+  return { firepit: { lit: false }, campfireToday: false, yard: createYard() };
 }
 
 export type FirepitOutcome = 'lit' | 'lit-at-dusk' | 'no-wood' | 'burning';
@@ -30,20 +36,38 @@ export function lightFirepit(
   if (grounds.firepit.lit) return { grounds, firewood, outcome: 'burning' };
   if (firewood < FIREPIT_LOGS) return { grounds, firewood, outcome: 'no-wood' };
   return {
-    grounds: { firepit: { lit: true }, campfireToday: true },
+    grounds: { ...grounds, firepit: { lit: true }, campfireToday: true },
     firewood: firewood - FIREPIT_LOGS,
     outcome: dusk ? 'lit-at-dusk' : 'lit',
   };
 }
 
-/** Overnight the campfire burns down to cold ash, and a new day begins. */
-export function overnightGrounds(): GroundsState {
-  return createGrounds();
+/**
+ * Overnight the campfire burns down to cold ash, the yard may gather new leaves or
+ * snow, and a new day begins. `endedDay` is the day just lived.
+ */
+export function overnightGrounds(grounds: GroundsState, endedDay: number): GroundsState {
+  return {
+    firepit: { lit: false },
+    campfireToday: false,
+    yard: overnightYard(grounds.yard, endedDay),
+  };
 }
 
-/** Warm lines for the bedtime recap. */
-export function groundsRecap(grounds: GroundsState): string[] {
-  return grounds.campfireToday ? ['You sat by a crackling campfire down by the lake.'] : [];
+/** The campfire line, coloured by the evening's weather when the fire was lit at dusk. */
+function campfireLine(day: number, dusk: boolean): string {
+  if (!dusk) return 'You sat by a crackling campfire down by the lake.';
+  const w = weatherOn(day);
+  if (w.sky === 'snow') return 'Snow drifted softly past the firelight down by the lake.';
+  if (w.sky === 'rain') return 'Rain hissed in the campfire down by the lake.';
+  if (w.starry) return 'You watched the stars come out by the campfire.';
+  return 'You sat by a crackling campfire down by the lake.';
+}
+
+/** Warm lines for the bedtime recap (`dusk`: supper was eaten, so the evening came on). */
+export function groundsRecap(grounds: GroundsState, day = 1, dusk = false): string[] {
+  const lines = grounds.campfireToday ? [campfireLine(day, dusk)] : [];
+  return [...lines, ...yardRecap(grounds.yard, seasonOf(day))];
 }
 
 /** Friendly notes for places you can tap but that ask nothing of you. */
@@ -60,5 +84,9 @@ export function sanitizeGrounds(raw: unknown): GroundsState {
   const pit = g['firepit'];
   const lit =
     typeof pit === 'object' && pit !== null && (pit as Record<string, unknown>)['lit'] === true;
-  return { firepit: { lit }, campfireToday: g['campfireToday'] === true };
+  return {
+    firepit: { lit },
+    campfireToday: g['campfireToday'] === true,
+    yard: sanitizeYard(g['yard']),
+  };
 }

@@ -20,7 +20,11 @@ describe('the lakeside firepit', () => {
     const lit = lightFirepit(cold, 5, false);
     expect(lit.outcome).toBe('lit');
     expect(lit.firewood).toBe(5 - FIREPIT_LOGS);
-    expect(lit.grounds).toEqual({ firepit: { lit: true }, campfireToday: true });
+    expect(lit.grounds).toEqual({
+      ...createGrounds(),
+      firepit: { lit: true },
+      campfireToday: true,
+    });
     expect(lightFirepit(lit.grounds, 3, true)).toEqual({
       grounds: lit.grounds,
       firewood: 3,
@@ -47,6 +51,7 @@ describe('the lakeside firepit', () => {
     expect(sanitizeGrounds({ firepit: { lit: true }, campfireToday: true })).toEqual({
       firepit: { lit: true },
       campfireToday: true,
+      yard: { pending: [], doneToday: 0 },
     });
     expect(sanitizeGrounds('nope')).toEqual(createGrounds());
     expect(sanitizeGrounds({ firepit: { lit: 'yes' } })).toEqual(createGrounds());

@@ -114,6 +114,11 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
     'Oh, listen to it pop. Best seat by the lake.',
     'Look at the glow on the water. Perfect.',
   ],
+  yard: [
+    'Nice work. The path looks lovely.',
+    'Look at you, out in the weather. I’ll put the kettle on.',
+    'Tidy yard, tidy mind.',
+  ],
   'warm-arrival': [
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',
