@@ -2,9 +2,12 @@
 // The save format (and its migrations) lives in src/storage/schema.ts.
 
 import { SCHEMA_VERSION, type SaveData } from '../storage/schema';
+import { createGarden } from './garden';
 import { createGrounds } from './grounds';
 import { createGuide } from './guide';
+import { createHosting } from './guestbook';
 import { createLake } from './lake';
+import { createUpgrades } from './upgrades';
 import { createInterior } from './interior';
 
 export type { GuestbookEntry } from '../storage/schema';
@@ -26,5 +29,8 @@ export function createInitialState(): GameState {
     guide: createGuide(),
     grounds: createGrounds(),
     lake: createLake(),
+    hosting: createHosting(),
+    upgrades: createUpgrades(),
+    garden: createGarden(),
   };
 }

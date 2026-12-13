@@ -4,6 +4,7 @@
 // wall calendar, bed and welcome binder inside.
 // Pure: positions come from src/systems/layout.ts, household state from the save.
 
+import type { GardenState } from '../systems/garden';
 import type { GroundsState } from '../systems/grounds';
 import type { InteriorState } from '../systems/interior';
 import { isDusk, stoveHeat } from '../systems/interior';
@@ -14,19 +15,28 @@ import {
   DRESSER_TOP,
   FIREPIT,
   FLOOR,
+  GARDEN_HALF,
+  HERB_GARDEN,
+  HOT_TUB,
+  HOT_TUB_R,
   INTERIOR_LAMP,
   LANTERN,
   insideCabin,
   PROPS,
   ROCKER_SEAT,
   ROCKER_STAND,
+  SAUNA,
+  SAUNA_HALF,
   SHED,
   sipSpot,
   SKIP_STONES,
   SKILLET_TOP,
+  STRING_LIGHTS,
+  TABLE_TOP,
   WOODPILE,
 } from '../systems/layout';
 import type { PropId } from '../systems/props';
+import { ownsUpgrade, type UpgradeId, type UpgradesState } from '../systems/upgrades';
 import { transformAt, type ClearingWorld, type InteractAction } from './components';
 import type { Entity } from './world';
 
@@ -143,6 +153,78 @@ const DEFS: Record<PropId, PropDef> = {
     z: SKIP_STONES.z,
     rotation: 0,
   },
+  // Milestone 10. The guestbook is always on the side table; the upgrade props
+  // get their interactable (and a footprint) only while the save owns them.
+  guestbook: {
+    label: 'guestbook',
+    reach: 1.9,
+    action: { type: 'guestbook' },
+    ...PROPS.guestbook,
+  },
+  garden: {
+    label: 'herb garden',
+    reach: 2.2,
+    action: { type: 'chore', chore: 'tend-garden' },
+    ...HERB_GARDEN,
+  },
+  sauna: {
+    label: 'barrel sauna',
+    reach: 2.7,
+    action: { type: 'note', note: 'sauna' },
+    ...SAUNA,
+  },
+  'string-lights': {
+    label: 'string lights',
+    reach: 2.8,
+    action: { type: 'note', note: 'string-lights' },
+    ...STRING_LIGHTS,
+  },
+  espresso: {
+    label: 'espresso bar',
+    reach: 1.9,
+    action: { type: 'chore', chore: 'pull-espresso' },
+    ...PROPS.espresso,
+  },
+  'hot-tub': {
+    label: 'cedar hot tub',
+    reach: 2.6,
+    action: { type: 'note', note: 'hot-tub' },
+    ...HOT_TUB,
+  },
+};
+
+/** Props that only exist once their upgrade is owned (and their walk-around footprints). */
+const GATED: Partial<
+  Record<
+    PropId,
+    {
+      upgrade: UpgradeId;
+      box?: { minX: number; maxX: number; minZ: number; maxZ: number };
+      circle?: { x: number; z: number; r: number };
+    }
+  >
+> = {
+  garden: {
+    upgrade: 'herb-garden',
+    box: {
+      minX: HERB_GARDEN.x - GARDEN_HALF.x,
+      maxX: HERB_GARDEN.x + GARDEN_HALF.x,
+      minZ: HERB_GARDEN.z - GARDEN_HALF.z,
+      maxZ: HERB_GARDEN.z + GARDEN_HALF.z,
+    },
+  },
+  sauna: {
+    upgrade: 'sauna',
+    box: {
+      minX: SAUNA.x - SAUNA_HALF.x,
+      maxX: SAUNA.x + SAUNA_HALF.x,
+      minZ: SAUNA.z - SAUNA_HALF.z,
+      maxZ: SAUNA.z + SAUNA_HALF.z,
+    },
+  },
+  'string-lights': { upgrade: 'string-lights' },
+  espresso: { upgrade: 'espresso-bar' },
+  'hot-tub': { upgrade: 'hot-tub', circle: { x: HOT_TUB.x, z: HOT_TUB.z, r: HOT_TUB_R } },
 };
 
 /** Where views should aim a tap or highlight for each prop (height above its spot). */
@@ -163,6 +245,12 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   dock: 0.25,
   shed: 1.2,
   stones: 0.15,
+  guestbook: TABLE_TOP + 0.04,
+  garden: 0.35,
+  sauna: 1.15,
+  'string-lights': 2.0,
+  espresso: COUNTER_TOP + 0.22,
+  'hot-tub': 0.85,
 };
 
 /** Spawns every prop, with its household state from the save. */
@@ -171,6 +259,8 @@ export function spawnProps(
   interior: InteriorState,
   day: number,
   firewood = 0,
+  upgrades: UpgradesState = { owned: [] },
+  garden: GardenState | undefined = undefined,
 ): Props {
   const out = {} as Props;
   for (const id of Object.keys(DEFS) as PropId[]) {
@@ -178,7 +268,9 @@ export function spawnProps(
     const e = world.create();
     world.add(e, 'prop', { id });
     world.add(e, 'transform', transformAt(def.x, def.z, def.rotation));
-    world.add(e, 'interactable', { label: def.label, reach: def.reach, action: def.action });
+    if (!GATED[id]) {
+      world.add(e, 'interactable', { label: def.label, reach: def.reach, action: def.action });
+    }
     if (def.half) {
       world.add(e, 'box', {
         minX: def.x - def.half,
@@ -194,6 +286,8 @@ export function spawnProps(
   world.add(out.broom, 'dust', { level: 0 });
   world.add(out.skillet, 'skillet', { sizzle: 0 });
   syncHousehold(world, interior, day, firewood);
+  syncUpgrades(world, upgrades);
+  if (garden) syncGarden(world, garden);
   const hearth = world.get(out.stove, 'hearth');
   if (hearth) hearth.heat = stoveHeat(hearth); // a loaded save starts warm, not fading in
   return out;
@@ -221,6 +315,34 @@ export function syncHousehold(
 /** Mirrors the saved grounds (the lakeside firepit) into the simulation. */
 export function syncGrounds(world: ClearingWorld, grounds: GroundsState): void {
   world.res.firepitLit = grounds.firepit.lit;
+}
+
+/**
+ * Mirrors the owned upgrades: each gated prop becomes tappable and gains its
+ * footprint only while owned, and `res.upgrades` tells the views what to draw.
+ */
+export function syncUpgrades(world: ClearingWorld, upgrades: UpgradesState): void {
+  world.res.upgrades = [...upgrades.owned];
+  for (const id of Object.keys(GATED) as PropId[]) {
+    const gate = GATED[id];
+    const e = propOf(world, id);
+    if (!gate || e === undefined) continue;
+    if (ownsUpgrade(upgrades, gate.upgrade)) {
+      const def = DEFS[id];
+      world.add(e, 'interactable', { label: def.label, reach: def.reach, action: def.action });
+      if (gate.box) world.add(e, 'box', { ...gate.box });
+      if (gate.circle) world.add(e, 'circle', { ...gate.circle });
+    } else {
+      world.remove(e, 'interactable');
+      world.remove(e, 'box');
+      world.remove(e, 'circle');
+    }
+  }
+}
+
+/** Mirrors how bushy the herb garden is (the views scale the tufts). */
+export function syncGarden(world: ClearingWorld, garden: GardenState): void {
+  world.res.gardenStage = garden.stage;
 }
 
 /** Starts the steam over a fresh pour-over. */

@@ -18,5 +18,13 @@ export const PROP_IDS = [
   'dock',
   'shed',
   'stones',
+  // Milestone 10: the paper guestbook (always there) and the upgrade props,
+  // which only exist in the world once owned.
+  'guestbook',
+  'garden',
+  'sauna',
+  'string-lights',
+  'espresso',
+  'hot-tub',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];

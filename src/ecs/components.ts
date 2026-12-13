@@ -4,6 +4,7 @@
 import type { CharacterConfig } from '../systems/character';
 import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
+import type { UpgradeId } from '../systems/upgrades';
 import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import type { NoteId } from '../systems/grounds';
@@ -71,6 +72,8 @@ export type InteractAction =
   | { type: 'rest' }
   /** Open the Welcome Binder (the new-player guide). */
   | { type: 'binder' }
+  /** Open the paper guestbook (weekend hosting, handwritten entries). */
+  | { type: 'guestbook' }
   /** Sit down in the porch rocking chair. */
   | { type: 'sit' }
   /** Step up to the skipping stones: pull back and flick to throw. */
@@ -271,6 +274,10 @@ export interface Resources {
   weather: Weather;
   /** Yard patches that still have leaves or snow on them (mirrors the save). */
   yardPending: readonly YardPatchId[];
+  /** Upgrades built round the cabin (mirrors the save); views draw only these. */
+  upgrades: readonly UpgradeId[];
+  /** How bushy the herb garden is, 0–3 (mirrors the save; only drawn if owned). */
+  gardenStage: number;
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -327,6 +334,8 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     season: 'spring',
     weather: weatherOn(1),
     yardPending: [],
+    upgrades: [],
+    gardenStage: 0,
     ...res,
   });
 }

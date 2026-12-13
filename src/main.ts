@@ -17,8 +17,10 @@ import {
   startBrew,
   startCooking,
   startSip,
+  syncGarden,
   syncGrounds,
   syncHousehold,
+  syncUpgrades,
 } from './ecs/interior';
 import { syncSeason } from './ecs/season';
 import { CLEARING_SYSTEMS } from './ecs/systems';
@@ -45,6 +47,8 @@ import {
   type ChoreEffect,
 } from './systems/chores';
 import { NOTE_COPY } from './systems/grounds';
+import { toggleHosting } from './systems/guestbook';
+import { buyUpgrade, UPGRADES } from './systems/upgrades';
 import { ensureCompanion } from './systems/companion';
 import {
   currentNudge,
@@ -59,6 +63,7 @@ import { seedYard } from './systems/yard';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
+import { guestbookCard, type GuestbookPage } from './ui/guestbook';
 import { openBinder, Nudge } from './ui/guide';
 import { RitualPills } from './ui/rituals';
 import { blink, setupMenu, showToast, ui } from './ui/hud';
@@ -70,6 +75,7 @@ import {
   openCard,
   restBody,
   setupCard,
+  turnCard,
 } from './ui/paper';
 import { SpeechBubble } from './ui/speech';
 
@@ -100,6 +106,8 @@ async function boot(): Promise<void> {
     day: state.day,
     firewood: state.cabin.firewood,
     grounds: state.grounds,
+    upgrades: state.upgrades,
+    garden: state.garden,
   });
   const runner = new SystemRunner(clearing.world, CLEARING_SYSTEMS);
   const speech = new SpeechBubble();
@@ -137,6 +145,8 @@ async function boot(): Promise<void> {
     syncHousehold(clearing.world, state.interior, state.day, state.cabin.firewood);
     syncGrounds(clearing.world, state.grounds);
     syncSeason(clearing.world, state.day, state.grounds.yard);
+    syncUpgrades(clearing.world, state.upgrades);
+    syncGarden(clearing.world, state.garden);
     persist(state);
     nudge.set(currentNudge(state.guide));
   };
@@ -185,6 +195,38 @@ async function boot(): Promise<void> {
       [{ label: 'Close', primary: true }],
       () => input.setEnabled(true),
     );
+  };
+
+  /** The guestbook card; re-renders in place after a toggle or a purchase. */
+  const showGuestbook = (page: GuestbookPage): void => {
+    const card = guestbookCard(
+      state,
+      {
+        toggleHosting: () => {
+          commit({ ...state, hosting: toggleHosting(state.hosting) });
+          showGuestbook(page);
+        },
+        buy: (id) => {
+          const r = buyUpgrade(state.upgrades, id, state.money);
+          if (r.outcome === 'bought') {
+            commit({ ...state, upgrades: r.upgrades, money: r.money });
+            showToast(`${UPGRADES[id].name} — built by the porch by noon.`, true);
+          } else if (r.outcome === 'no-funds') {
+            showToast(`The jar is short — ${UPGRADES[id].name} costs $${UPGRADES[id].cost}.`);
+          }
+          showGuestbook('catalogue');
+        },
+        go: showGuestbook,
+      },
+      page,
+    );
+    if (isCardOpen()) turnCard(card.title, card.body, card.actions);
+    else openCard(card.title, card.body, card.actions, () => input.setEnabled(true), 'guestbook');
+  };
+
+  const openGuestbook = (): void => {
+    input.setEnabled(false);
+    showGuestbook('entries');
   };
 
   const offerRest = (): void => {
@@ -244,6 +286,9 @@ async function boot(): Promise<void> {
           break;
         case 'binder':
           openWelcomeBinder();
+          break;
+        case 'guestbook':
+          openGuestbook();
           break;
         case 'skip':
           if (isSkipping(clearing.world, clearing.player)) {
@@ -400,6 +445,9 @@ async function boot(): Promise<void> {
     switch (action) {
       case 'binder':
         openWelcomeBinder();
+        break;
+      case 'guestbook':
+        openGuestbook();
         break;
       case 'edit':
         openCreatorScreen(state.character ?? defaultCharacter(), true);

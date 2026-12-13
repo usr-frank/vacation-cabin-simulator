@@ -32,7 +32,7 @@ export const ui = {
   pillView: byId<HTMLButtonElement>('pill-view'),
 };
 
-export type MenuAction = 'binder' | 'edit' | 'new' | 'export' | 'import' | 'close';
+export type MenuAction = 'binder' | 'guestbook' | 'edit' | 'new' | 'export' | 'import' | 'close';
 
 /** Small HUD menu (top-left). */
 export function setupMenu(onAction: (action: MenuAction) => void): void {
