@@ -45,6 +45,7 @@ import {
 import type { PropId } from '../../systems/props';
 import { loadModel } from '../assets';
 import { disposeObject, type ResourceBag } from '../disposal';
+import type { EnvLook } from './seasonBlend';
 import { addSmoke } from './smoke';
 
 export const GROUNDS_ASSET = 'props/grounds.glb';
@@ -94,6 +95,8 @@ export interface Grounds {
   /** The campfire's heat (0 cold – 1 roaring), for sound. */
   readonly heat: number;
   update(time: number, dt: number, view: GroundsView): void;
+  /** Ferns turn, wildflowers bloom or fade, and reeds dry with the season. */
+  setLook(look: EnvLook): void;
   dispose(): void;
 }
 
@@ -457,6 +460,21 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
   const decor = new Group();
   decor.name = 'decor';
   root.add(decor);
+  // The season's look, reapplied whenever the decor is rebuilt (the model loads late).
+  let lookNow: EnvLook | undefined;
+  const baseColors = new WeakMap<Material, Color>();
+  const applyLook = (): void => {
+    if (!lookNow) return;
+    for (const child of decor.children) {
+      const mesh = child as InstancedMesh;
+      if (mesh.name === 'decor-flowers') mesh.visible = lookNow.flowers > 0.5;
+      if (mesh.name !== 'decor-fern') continue;
+      const mat = mesh.material as MeshStandardMaterial;
+      const base = baseColors.get(mat) ?? mat.color.clone();
+      baseColors.set(mat, base);
+      mat.color.copy(base).multiply(lookNow.ferns);
+    }
+  };
   const buildDecor = (
     templates: Record<Template, { geometry: BufferGeometry; material: Material }>,
   ): void => {
@@ -474,6 +492,7 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
       mesh.name = `decor-${t}`;
       decor.add(mesh);
     }
+    applyLook();
   };
   const fallbackTemplates = {} as Record<
     Template,
@@ -601,6 +620,10 @@ export function addGrounds(scene: Scene, bag: ResourceBag): Grounds {
     ready,
     get heat() {
       return heat;
+    },
+    setLook(look) {
+      lookNow = look;
+      applyLook();
     },
     update(time, dt, view) {
       // The fire takes a few seconds to catch, and burns down overnight.

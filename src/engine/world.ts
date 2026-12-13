@@ -21,6 +21,9 @@ import type { PropId } from '../systems/props';
 import { disposeObject, ResourceBag } from './disposal';
 import { addCabin, type Cabin } from './environment/cabin';
 import { addForest } from './environment/forest';
+import { resolveLook, SeasonBlend } from './environment/seasonBlend';
+import type { Season } from '../systems/season';
+import type { Weather } from '../systems/weather';
 import { addGround } from './environment/ground';
 import { addGrounds, type Grounds } from './environment/grounds';
 import { addLake } from './environment/lake';
@@ -45,6 +48,10 @@ export interface WorldView extends InteriorView {
   dusk: boolean;
   /** The lakeside firepit is burning. */
   firepitLit: boolean;
+  /** The calendar's season and the day's weather, and which in-world day it is. */
+  season: Season;
+  weather: Weather;
+  day: number;
 }
 
 /**
@@ -153,9 +160,10 @@ export function createWorld(): World {
 
   const sky = addSky(scene);
   const mountains = addMountains(scene, bag);
-  addGround(scene, bag);
+  const ground = addGround(scene, bag);
   const lake = addLake(scene, bag);
-  const trees = addForest(scene, bag);
+  const forest = addForest(scene, bag);
+  const seasons = new SeasonBlend();
   const grounds = addGrounds(scene, bag);
   const cabin = addCabin(scene);
   const interior = addInterior(scene, bag);
@@ -183,7 +191,7 @@ export function createWorld(): World {
     interior,
     grounds,
     props,
-    trees,
+    trees: forest.colliders,
     cameraBlockers: [
       new Box3(new Vector3(c.min.x, c.min.y, c.min.z), new Vector3(c.max.x, c.max.y, c.max.z)),
       // The tool shed and its lean-to.
@@ -194,6 +202,14 @@ export function createWorld(): World {
     ],
     update(focus, time, dt, view) {
       sky.follow(focus);
+      // The season's and weather's look eases in over a few seconds, never pops.
+      const look = seasons.update(resolveLook(view.season, view.weather, view.day), dt);
+      sky.setLook(look);
+      mountains.setLook(look);
+      lake.setLook(look);
+      ground.setLook(look);
+      forest.setLook(look);
+      grounds.setLook(look);
       // Dusk eases in over several seconds once evening settles (and out by morning).
       duskLevel += ((view.dusk ? 1 : 0) - duskLevel) * (1 - Math.exp(-0.35 * dt));
       sky.setDusk(duskLevel);

@@ -1,5 +1,6 @@
 import {
   CanvasTexture,
+  Color,
   Mesh,
   MeshStandardMaterial,
   MeshStandardNodeMaterial,
@@ -11,7 +12,8 @@ import {
   ShapeGeometry,
   type Scene,
 } from 'three/webgpu';
-import { texture, uv } from 'three/tsl';
+import { mix, positionWorld, smoothstep, texture, uniform, uv } from 'three/tsl';
+import { SNOW_COLOR, type EnvLook } from './seasonBlend';
 import type { ResourceBag } from '../disposal';
 import { PATHS, shoreDistance, terrainHeight } from '../../systems/layout';
 
@@ -235,7 +237,12 @@ function paintDetail(): HTMLCanvasElement {
   return canvas;
 }
 
-export function addGround(scene: Scene, bag: ResourceBag): void {
+export interface Ground {
+  /** The ground follows the season: autumn browns, then a blanket of snow. */
+  setLook(look: EnvLook): void;
+}
+
+export function addGround(scene: Scene, bag: ResourceBag): Ground {
   const tex = bag.track(new CanvasTexture(paintGround()));
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 8;
@@ -250,7 +257,13 @@ export function addGround(scene: Scene, bag: ResourceBag): void {
     .r.sub(0.5)
     .mul(DETAIL_CONTRAST)
     .add(1);
-  mat.colorNode = texture(tex).mul(grain);
+  const mult = uniform(new Color(1, 1, 1));
+  const snow = uniform(0);
+  const snowColor = uniform(SNOW_COLOR.clone());
+  const painted = texture(tex).mul(grain).mul(mult);
+  // Snow lies on land only (not on the lakebed), a touch grainy so it isn't flat white.
+  const cover = snow.mul(smoothstep(-0.35, 0.05, positionWorld.y));
+  mat.colorNode = mix(painted, snowColor.mul(grain.sub(1).mul(0.35).add(1)), cover);
 
   // The heightfield: flat land that slopes gently down into the lake basin.
   const geo = new PlaneGeometry(WIDTH, DEPTH, Math.round(WIDTH / CELL), Math.round(DEPTH / CELL));
@@ -281,10 +294,20 @@ export function addGround(scene: Scene, bag: ResourceBag): void {
   hole.lineTo(AREA.maxX, -AREA.maxZ);
   hole.closePath();
   outline.holes.push(hole);
-  const outer = new Mesh(
-    bag.track(new ShapeGeometry(outline).rotateX(-Math.PI / 2)),
-    bag.track(new MeshStandardMaterial({ color: GRASS, roughness: 1 })),
-  );
+  const outerMat = bag.track(new MeshStandardMaterial({ color: GRASS, roughness: 1 }));
+  const outer = new Mesh(bag.track(new ShapeGeometry(outline).rotateX(-Math.PI / 2)), outerMat);
   outer.receiveShadow = true;
   scene.add(ground, outer);
+
+  const grass = new Color(GRASS);
+  return {
+    setLook(look) {
+      mult.value.copy(look.groundMult);
+      snow.value = look.snow;
+      outerMat.color
+        .copy(grass)
+        .multiply(look.groundMult)
+        .lerp(SNOW_COLOR, look.snow * 0.9);
+    },
+  };
 }

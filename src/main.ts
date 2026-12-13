@@ -53,6 +53,7 @@ import {
   type GuideState,
 } from './systems/guide';
 import { calendarPage, checklist } from './systems/interior';
+import { seedYard } from './systems/yard';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
@@ -407,6 +408,19 @@ async function boot(): Promise<void> {
   // Give the parts a moment so the first character appears in its Blender look;
   // after that the procedural fallback stands in until they arrive.
   await Promise.race([firstCharacter, new Promise((resolve) => setTimeout(resolve, 4000))]);
+
+  if (import.meta.env.DEV) {
+    // Dev only: ?day=N jumps the calendar so each season and its weather can be checked.
+    const jump = Number(new URLSearchParams(location.search).get('day'));
+    if (Number.isInteger(jump) && jump >= 1) {
+      commit({
+        ...state,
+        day: jump,
+        interior: { ...state.interior, calendarDay: jump },
+        grounds: { ...state.grounds, yard: seedYard(jump) },
+      });
+    }
+  }
 
   // First launch → character creation; afterwards straight into the clearing.
   ui.start.hidden = true;

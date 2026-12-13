@@ -92,6 +92,15 @@ export function setupCard(): void {
   });
 }
 
+/** Small handwritten weather words for the calendar. */
+const SKY_WORD: Record<CalendarPage['sky'], string> = {
+  clear: 'clear',
+  overcast: 'cloudy',
+  rain: 'rainy',
+  snow: 'snowy',
+  mist: 'misty',
+};
+
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The wall calendar: this season's page, today circled, and today's gentle list. */
@@ -122,7 +131,7 @@ export function calendarBody(page: CalendarPage, list: ChecklistItem[], torn: nu
 }
 
 export function calendarTitle(page: CalendarPage): string {
-  return `${capital(page.season)} · day ${page.dayOfSeason}`;
+  return `${capital(page.season)} · day ${page.dayOfSeason} · ${SKY_WORD[page.sky]}`;
 }
 
 /** Turning in: a few warm lines about the day, then what the night brings. */

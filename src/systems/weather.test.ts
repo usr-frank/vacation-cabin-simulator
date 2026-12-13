@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clearYardPatch, restUntilMorning, todayRecap } from './chores';
-import { SEASON_LOOKS, WEATHER_LOOKS } from './seasonLook';
+import { dayOfSeason, SEASON_LOOKS, snowDepth, WEATHER_LOOKS } from './seasonLook';
 import { DAYS_PER_SEASON, SEASONS } from './season';
 import { createInitialState } from './state';
 import { weatherNote, weatherOn, type Weather } from './weather';
@@ -136,5 +136,23 @@ describe('seasonal chores in the saved state', () => {
     const w: Weather = weatherOn(2);
     expect(morning.message).toContain(weatherNote(w));
     expect(todayRecap(createInitialState())).toEqual(['A quiet day. Those are good too.']);
+  });
+});
+
+describe('snow depth', () => {
+  it('is bare outside winter, builds through winter, and never exceeds a full blanket', () => {
+    const winterStart = DAYS_PER_SEASON * 3 + 1;
+    expect(snowDepth(weatherOn(3), 3)).toBe(0);
+    expect(snowDepth(weatherOn(DAYS_PER_SEASON * 2 + 4), DAYS_PER_SEASON * 2 + 4)).toBe(0);
+    const first = snowDepth({ ...weatherOn(winterStart), sky: 'clear' }, winterStart);
+    const last = snowDepth({ ...weatherOn(winterStart + 27), sky: 'clear' }, winterStart + 27);
+    expect(first).toBeGreaterThan(0.5);
+    expect(last).toBeGreaterThan(first);
+    for (let d = winterStart; d < winterStart + DAYS_PER_SEASON; d++) {
+      expect(snowDepth(weatherOn(d), d)).toBeLessThanOrEqual(1);
+    }
+    expect(dayOfSeason(1)).toBe(1);
+    expect(dayOfSeason(DAYS_PER_SEASON + 1)).toBe(1);
+    expect(dayOfSeason(DAYS_PER_SEASON)).toBe(DAYS_PER_SEASON);
   });
 });

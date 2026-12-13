@@ -1,5 +1,6 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, Vector3, type Scene } from 'three/webgpu';
 import { color, dot, max, mix, positionWorldDirection, pow, smoothstep, uniform } from 'three/tsl';
+import type { EnvLook } from './seasonBlend';
 
 /** Golden-hour palette. Fog colour == horizon colour so distant trees melt into the sky. */
 export const HORIZON = '#f3c48f';
@@ -20,6 +21,8 @@ export interface Sky {
   sun: DirectionalLight;
   /** Blend toward dusk: 0 golden afternoon – 1 evening settled in. */
   setDusk(amount: number): void;
+  /** The season's and weather's colours and light (call each frame; cheap). */
+  setLook(look: EnvLook): void;
   /** Keep the shadow box centred on `focus`, snapped to shadow texels (no shimmer). */
   follow(focus: Vector3): void;
 }
@@ -28,9 +31,11 @@ export function addSky(scene: Scene): Sky {
   // Gradient sky + sun glow, built with TSL so it runs on WebGPU and WebGL 2 alike.
   const sunDir = uniform(SUN_OFFSET.clone().normalize());
   const dusk = uniform(0);
+  const horizonDay = uniform(new Color(HORIZON));
+  const zenithDay = uniform(new Color(ZENITH));
   const dir = positionWorldDirection;
-  const horizon = mix(color(HORIZON), color(DUSK_HORIZON), dusk);
-  const zenith = mix(color(ZENITH), color(DUSK_ZENITH), dusk);
+  const horizon = mix(horizonDay, color(DUSK_HORIZON), dusk);
+  const zenith = mix(zenithDay, color(DUSK_ZENITH), dusk);
   const gradient = mix(horizon, zenith, smoothstep(-0.02, 0.55, dir.y));
   const toward = max(dot(dir, sunDir), 0);
   const haze = mix(color(SUN_HAZE), color(DUSK_SUN), dusk).mul(pow(toward, 6).mul(0.45));
@@ -71,20 +76,41 @@ export function addSky(scene: Scene): Sky {
     sun: new Color(DUSK_SUN),
     sky: new Color('#8a93c0'),
   };
-  let current = -1;
+  let dayLight = 3.4;
+  let dayFill = 1.05;
+  let fogNear = 30;
+  let fogFar = 105;
+  let amount = 0;
+  const apply = (): void => {
+    fog.color.copy(day.horizon).lerp(eve.horizon, amount);
+    fog.near = fogNear;
+    fog.far = fogFar;
+    sun.color.copy(day.sun).lerp(eve.sun, amount);
+    sun.intensity = dayLight - 2.0 * amount * (dayLight / 3.4);
+    fill.color.copy(day.sky).lerp(eve.sky, amount);
+    fill.intensity = dayFill - 0.4 * amount * (dayFill / 1.05);
+  };
 
   return {
     sun,
-    setDusk(amount) {
-      const t = Math.min(1, Math.max(0, amount));
-      if (Math.abs(t - current) < 0.002) return;
-      current = t;
+    setDusk(next) {
+      const t = Math.min(1, Math.max(0, next));
+      if (Math.abs(t - amount) < 0.002) return;
+      amount = t;
       dusk.value = t;
-      fog.color.copy(day.horizon).lerp(eve.horizon, t);
-      sun.color.copy(day.sun).lerp(eve.sun, t);
-      sun.intensity = 3.4 - 2.0 * t;
-      fill.color.copy(day.sky).lerp(eve.sky, t);
-      fill.intensity = 1.05 - 0.4 * t;
+      apply();
+    },
+    setLook(look) {
+      horizonDay.value.copy(look.horizon);
+      zenithDay.value.copy(look.zenith);
+      day.horizon.copy(look.horizon);
+      day.sun.copy(look.sun);
+      day.sky.copy(look.fill);
+      dayLight = look.sunIntensity;
+      dayFill = look.fillIntensity;
+      fogNear = look.fogNear;
+      fogFar = look.fogFar;
+      apply();
     },
     follow(focus) {
       const r = Math.round(focus.dot(right) / texel) * texel;

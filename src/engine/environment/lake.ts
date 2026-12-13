@@ -13,7 +13,6 @@ import {
 } from 'three/webgpu';
 import {
   attribute,
-  color,
   dot,
   float,
   mix,
@@ -29,6 +28,7 @@ import {
 } from 'three/tsl';
 import type { ResourceBag } from '../disposal';
 import { HORIZON } from './sky';
+import type { EnvLook } from './seasonBlend';
 import { LAKE_BOUNDS, shoreDistance, WATER_Y } from '../../systems/layout';
 
 const SHALLOW = '#5f8c82'; // clear, green-teal water over the sandy margin
@@ -41,6 +41,8 @@ const MIST_PUFFS = 16;
 export interface Lake {
   /** Blend toward dusk (0–1): the reflected sky warms and dims. */
   setDusk(amount: number): void;
+  /** Water colour and mist follow the season and weather. */
+  setLook(look: EnvLook): void;
   /** `fogColor`: the scene's current fog colour, which the far water fades into. */
   update(time: number, fogColor?: Color): void;
 }
@@ -70,7 +72,9 @@ export function addLake(scene: Scene, bag: ResourceBag): Lake {
 
   const sky = uniform(new Color(REFLECT_DAY));
   const deepness = attribute<'float'>('depth', 'float');
-  const base = mix(color(SHALLOW), color(DEEP), pow(deepness, 0.6));
+  const shallow = uniform(new Color(SHALLOW));
+  const deep = uniform(new Color(DEEP));
+  const base = mix(shallow, deep, pow(deepness, 0.6));
   // Fresnel: grazing angles mirror the sky, looking straight down shows the water.
   const facing = dot(normalView, positionViewDirection).clamp(0, 1);
   const fresnel = pow(float(1).sub(facing), 3).mul(0.6);
@@ -138,13 +142,22 @@ export function addLake(scene: Scene, bag: ResourceBag): Lake {
 
   const day = new Color(REFLECT_DAY);
   const eve = new Color(REFLECT_DUSK);
+  let duskAmount = 0;
+  let extraMist = 0;
   return {
     setDusk(amount) {
+      duskAmount = amount;
       sky.value
         .copy(day)
         .lerp(eve, amount)
         .multiplyScalar(1 - 0.25 * amount);
-      mistMat.opacity = 0.2 + 0.14 * amount; // mist thickens toward evening
+      mistMat.opacity = 0.2 + 0.14 * amount + 0.2 * extraMist; // mist thickens toward evening
+    },
+    setLook(look) {
+      shallow.value.copy(look.lakeShallow);
+      deep.value.copy(look.lakeDeep);
+      extraMist = look.mist;
+      mistMat.opacity = 0.2 + 0.14 * duskAmount + 0.2 * extraMist;
     },
     update(t, fogColor) {
       if (fogColor) haze.value.copy(fogColor);

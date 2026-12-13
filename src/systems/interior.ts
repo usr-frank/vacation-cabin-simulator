@@ -8,6 +8,7 @@
 // supper is cooked.
 
 import { DAYS_PER_SEASON, seasonOf, type Season } from './season';
+import { weatherOn, type SkyKind } from './weather';
 
 export const STOVE_MAX_LOGS = 3;
 /** Dust and pine needles a day brings in (0–1 scale), and how a new save starts. */
@@ -277,11 +278,19 @@ export interface CalendarPage {
   dayOfSeason: number;
   /** Which days of this season to show crossed off. */
   crossedOff: number;
+  /** The day's weather, pencilled beside the date. */
+  sky: SkyKind;
 }
 
 export function calendarPage(day: number): CalendarPage {
   const dayOfSeason = ((day - 1) % DAYS_PER_SEASON) + 1;
-  return { day, season: seasonOf(day), dayOfSeason, crossedOff: dayOfSeason - 1 };
+  return {
+    day,
+    season: seasonOf(day),
+    dayOfSeason,
+    crossedOff: dayOfSeason - 1,
+    sky: weatherOn(day).sky,
+  };
 }
 
 export interface ChecklistItem {

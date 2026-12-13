@@ -9,6 +9,7 @@ import {
 import { attribute, dot, mix, normalWorld, uniform, vec3 } from 'three/tsl';
 import type { ResourceBag } from '../disposal';
 import { HORIZON } from './sky';
+import type { EnvLook } from './seasonBlend';
 
 /**
  * A ridge of the horizon ring: its distance (m), height range, colour and how many
@@ -36,6 +37,8 @@ const LIGHT = vec3(0.6, 0.45, 0.66).normalize();
 
 export interface Mountains {
   setDusk(amount: number): void;
+  /** Haze at their feet follows the season's horizon colour. */
+  setLook(look: EnvLook): void;
 }
 
 /** Height profile round the ring: a few broad swells plus smaller peaks (deterministic). */
@@ -122,10 +125,19 @@ export function addMountains(scene: Scene, bag: ResourceBag): Mountains {
   });
   const day = new Color(HORIZON);
   const eve = new Color('#e0906e');
+  let dusk = 0;
+  const apply = (): void => {
+    horizon.value.copy(day).lerp(eve, dusk);
+    for (const l of layers) l.tint.value.copy(l.day).lerp(l.eve, dusk);
+  };
   return {
     setDusk(amount) {
-      horizon.value.copy(day).lerp(eve, amount);
-      for (const l of layers) l.tint.value.copy(l.day).lerp(l.eve, amount);
+      dusk = amount;
+      apply();
+    },
+    setLook(look) {
+      day.copy(look.horizon);
+      apply();
     },
   };
 }

@@ -299,6 +299,9 @@ export class GameView implements View {
       lamps: this.ecs.res.lamps,
       dusk: isDusk(this.ecs.res.today),
       firepitLit: this.ecs.res.firepitLit,
+      season: this.ecs.res.season,
+      weather: this.ecs.res.weather,
+      day: this.ecs.res.day,
     });
   }
 

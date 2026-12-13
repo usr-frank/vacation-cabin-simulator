@@ -1,8 +1,8 @@
 // Season and weather palettes, as plain hex data. Pure: the views turn these into
 // colours and lights. Spring is the original golden-hour look; the rest shift from it.
 
-import type { Season } from './season';
-import type { SkyKind } from './weather';
+import { DAYS_PER_SEASON, type Season } from './season';
+import type { SkyKind, Weather } from './weather';
 
 export interface SeasonLook {
   horizon: string;
@@ -76,9 +76,9 @@ export const SEASON_LOOKS: Record<Season, SeasonLook> = {
     fillIntensity: 0.95,
     fogNear: 26,
     fogFar: 95,
-    ground: '#8a7a3e',
+    ground: '#7f8a40',
     pines: '#ffe7c2',
-    ferns: '#b0642c',
+    ferns: '#9a8a3a',
     litter: '#c8561f',
     lakeShallow: '#7aa39a',
     lakeDeep: '#33596f',
@@ -97,7 +97,7 @@ export const SEASON_LOOKS: Record<Season, SeasonLook> = {
     fogFar: 85,
     ground: '#e9eef2',
     pines: '#e6efe8',
-    ferns: '#8d8a78',
+    ferns: '#b9c9a8',
     litter: '#9a8f86',
     lakeShallow: '#9fb6bd',
     lakeDeep: '#45667c',
@@ -172,3 +172,20 @@ export const WEATHER_LOOKS: Record<SkyKind, WeatherLook> = {
     mistBoost: 1,
   },
 };
+
+/** Which day of its season (1–28) an in-world day is. */
+export function dayOfSeason(day: number): number {
+  return ((Math.max(1, Math.trunc(day)) - 1) % DAYS_PER_SEASON) + 1;
+}
+
+/**
+ * How deep the snow lies (0 bare ground – 1 a full white blanket). It builds over the
+ * first week of winter, deepens a little on snowy days, and is gone the morning spring
+ * comes. Pure: the same day always lies the same.
+ */
+export function snowDepth(weather: Weather, day: number): number {
+  if (weather.season !== 'winter') return 0;
+  const build = Math.min(1, (dayOfSeason(day) - 1) / 6);
+  const fresh = weather.sky === 'snow' ? 0.12 : 0;
+  return Math.min(1, 0.55 + 0.33 * build + fresh);
+}

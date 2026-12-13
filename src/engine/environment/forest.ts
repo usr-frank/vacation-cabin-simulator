@@ -18,6 +18,7 @@ import { float, instanceIndex, positionLocal, sin, time, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ResourceBag } from '../disposal';
 import type { CircleCollider } from '../../ecs/components';
+import { SNOW_COLOR, type EnvLook } from './seasonBlend';
 import {
   CABIN,
   DOCK,
@@ -115,7 +116,14 @@ function blocked(
   );
 }
 
-export function addForest(scene: Scene, bag: ResourceBag): CircleCollider[] {
+export interface Forest {
+  /** Tree trunks and big rocks, for the ECS colliders. */
+  colliders: CircleCollider[];
+  /** Pines, grass and snow follow the season (call each frame; cheap). */
+  setLook(look: EnvLook): void;
+}
+
+export function addForest(scene: Scene, bag: ResourceBag): Forest {
   const rand = seeded(7);
   const colliders: CircleCollider[] = [];
   const m = new Matrix4();
@@ -218,5 +226,14 @@ export function addForest(scene: Scene, bag: ResourceBag): CircleCollider[] {
   rocks.receiveShadow = true;
   scene.add(rocks);
 
-  return colliders;
+  return {
+    colliders,
+    setLook(look) {
+      // Pines keep their green; snow only dusts them. Grass dries, browns and whitens.
+      canopyMat.color.copy(look.pines).lerp(SNOW_COLOR, look.snow * 0.4);
+      tuftMat.color.copy(look.groundMult).lerp(SNOW_COLOR, look.snow * 0.85);
+      // Deep snow buries most of the grass (instances are in random order, so thinning is even).
+      tufts.count = Math.round(TUFTS * (1 - 0.8 * look.snow));
+    },
+  };
 }
