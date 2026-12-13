@@ -22,6 +22,10 @@ import { disposeObject, ResourceBag } from './disposal';
 import { addCabin, type Cabin } from './environment/cabin';
 import { addForest } from './environment/forest';
 import { resolveLook, SeasonBlend } from './environment/seasonBlend';
+import { addSnowCaps } from './environment/snowCaps';
+import { addWeatherFx } from './environment/weatherFx';
+import { addYardPiles } from './environment/yardPiles';
+import type { YardPatchId } from '../systems/yard';
 import type { Season } from '../systems/season';
 import type { Weather } from '../systems/weather';
 import { addGround } from './environment/ground';
@@ -52,6 +56,9 @@ export interface WorldView extends InteriorView {
   season: Season;
   weather: Weather;
   day: number;
+  /** Yard patches with leaves or snow still on them, and the one in reach. */
+  pendingPatches: readonly YardPatchId[];
+  focusPatch: YardPatchId | null;
 }
 
 /**
@@ -164,6 +171,9 @@ export function createWorld(): World {
   const lake = addLake(scene, bag);
   const forest = addForest(scene, bag);
   const seasons = new SeasonBlend();
+  const weatherFx = addWeatherFx(scene, bag);
+  const piles = addYardPiles(scene, bag);
+  const snowCaps = addSnowCaps(scene, bag);
   const grounds = addGrounds(scene, bag);
   const cabin = addCabin(scene);
   const interior = addInterior(scene, bag);
@@ -210,9 +220,15 @@ export function createWorld(): World {
       ground.setLook(look);
       forest.setLook(look);
       grounds.setLook(look);
+      snowCaps.setSnow(look.snow);
+      piles.update(time, dt, view.pendingPatches, view.season, view.focusPatch);
+      weatherFx.update(focus, time, view);
       // Dusk eases in over several seconds once evening settles (and out by morning).
       duskLevel += ((view.dusk ? 1 : 0) - duskLevel) * (1 - Math.exp(-0.35 * dt));
       sky.setDusk(duskLevel);
+      // Stars come out once the evening has settled, but only under a clear sky.
+      const night = Math.min(1, Math.max(0, (duskLevel - 0.55) / 0.4));
+      sky.setStars(view.weather.starry ? night : 0);
       mountains.setDusk(duskLevel);
       lake.setDusk(duskLevel);
       lake.update(time, scene.fog instanceof Fog ? scene.fog.color : undefined);

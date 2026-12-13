@@ -10,6 +10,7 @@ import {
   Vector3,
 } from 'three/webgpu';
 import type { AmbientMix } from '../audio/ambient';
+import { seasonSounds } from '../systems/seasonAmbience';
 import { pickTarget, type PickTarget } from '../controls/interact';
 import type { InputController } from '../controls/input';
 import type { Clearing } from '../ecs/clearing';
@@ -302,6 +303,8 @@ export class GameView implements View {
       season: this.ecs.res.season,
       weather: this.ecs.res.weather,
       day: this.ecs.res.day,
+      pendingPatches: this.ecs.res.yardPending,
+      focusPatch: focus === null ? null : (this.ecs.get(focus, 'yardPatch')?.id ?? null),
     });
   }
 
@@ -373,6 +376,17 @@ export class GameView implements View {
     this.indoorBlend += ((now ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
   }
 
+  /** Rain, wind, birds and crickets for today's weather (the mixer softens them indoors). */
+  private seasonalMix(): Pick<AmbientMix, 'rain' | 'windScale' | 'birds' | 'crickets'> {
+    const sounds = seasonSounds(this.ecs.res.weather, isDusk(this.ecs.res.today));
+    return {
+      rain: sounds.rain,
+      windScale: sounds.wind,
+      birds: sounds.birds * (1 - 0.7 * this.indoorBlend),
+      crickets: sounds.crickets * (1 - 0.6 * this.indoorBlend),
+    };
+  }
+
   /** The ambient mix: fire, wind, the skillet and the rocking chair, from where the player is. */
   ambientMix(): AmbientMix {
     const p = this.ecs.get(this.clearing.player, 'transform');
@@ -388,6 +402,7 @@ export class GameView implements View {
         (0.15 + 0.85 * this.indoorBlend),
       rock: chairTilt(this.ecs),
       radio: this.ecs.res.radio,
+      ...this.seasonalMix(),
       // Clear in the room, faint from the porch through the open door, gone further out.
       campfire: p
         ? this.world.grounds.heat *

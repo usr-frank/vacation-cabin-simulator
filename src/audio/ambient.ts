@@ -8,6 +8,8 @@
 //   sizzle – a skillet supper: bright hiss with fat spits, while the meal cooks
 //   creak – the porch rocking chair: a soft wooden groan at each end of its rock
 //   radio – the radio-phonograph's stations (see radio.ts), louder close by
+//   rain  – filtered noise, hushed to a roof patter indoors
+//   birds – sparse little chirps by day; crickets – a soft pulsing trill on summer evenings
 
 import type { RadioStation } from '../systems/interior';
 import { RadioAudio } from './radio';
@@ -26,6 +28,14 @@ export interface AmbientMix {
   radioLevel: number;
   /** The lakeside campfire's crackle, 0 (cold or far away) – 1 (right beside it). */
   campfire: number;
+  /** Rain on leaves and roof, 0–1 (the mixer muffles it into a patter indoors). */
+  rain: number;
+  /** Wind loudness multiplier (1 = the usual breeze; more in autumn and winter gusts). */
+  windScale: number;
+  /** Daytime bird song, 0–1. */
+  birds: number;
+  /** Summer-evening crickets, 0–1. */
+  crickets: number;
 }
 
 export class AmbientAudio {
@@ -36,7 +46,22 @@ export class AmbientAudio {
   private campfireGain: GainNode | undefined;
   private sizzleGain: GainNode | undefined;
   private radio: RadioAudio | undefined;
-  private last = { fire: 0, indoors: 0, sizzle: 0, rock: 0, campfire: 0 };
+  private rainGain: GainNode | undefined;
+  private rainFilter: BiquadFilterNode | undefined;
+  private cricketGain: GainNode | undefined;
+  private birdLevel = 0;
+  private nextChirp = 0;
+  private last = {
+    fire: 0,
+    indoors: 0,
+    sizzle: 0,
+    rock: 0,
+    campfire: 0,
+    rain: 0,
+    rainIn: 0,
+    wind: 1,
+    crickets: 0,
+  };
   /** Which way the chair was last rocking (+1 back, -1 forward), for the creak. */
   private rockDir = 0;
 
@@ -52,6 +77,8 @@ export class AmbientAudio {
     this.startWind(ctx);
     this.startFire(ctx);
     this.startSizzle(ctx);
+    this.startRain(ctx);
+    this.startCrickets(ctx);
     this.radio = new RadioAudio(ctx);
   }
 
@@ -94,10 +121,99 @@ export class AmbientAudio {
       this.fireGain.gain.setTargetAtTime(0.55 * mix.fire, now, 0.3);
       this.last.fire = mix.fire;
     }
-    if (Math.abs(mix.indoors - this.last.indoors) > 0.01) {
-      this.windGain.gain.setTargetAtTime(0.25 - 0.17 * mix.indoors, now, 0.4);
+    if (
+      Math.abs(mix.indoors - this.last.indoors) > 0.01 ||
+      Math.abs(mix.windScale - this.last.wind) > 0.01
+    ) {
+      this.windGain.gain.setTargetAtTime((0.25 - 0.17 * mix.indoors) * mix.windScale, now, 0.4);
       this.windFilter.frequency.setTargetAtTime(500 - 230 * mix.indoors, now, 0.4);
       this.last.indoors = mix.indoors;
+      this.last.wind = mix.windScale;
+    }
+    if (this.rainGain && this.rainFilter) {
+      const rainKey = mix.rain * (1 - 0.5 * mix.indoors);
+      if (
+        Math.abs(rainKey - this.last.rain) > 0.01 ||
+        Math.abs(mix.indoors - this.last.rainIn) > 0.01
+      ) {
+        // Outdoors: a broad hiss on leaves. Indoors: a duller patter on the roof.
+        this.rainGain.gain.setTargetAtTime(0.2 * rainKey, now, 0.6);
+        this.rainFilter.frequency.setTargetAtTime(5200 - 3200 * mix.indoors, now, 0.6);
+        this.last.rain = rainKey;
+        this.last.rainIn = mix.indoors;
+      }
+    }
+    if (this.cricketGain && Math.abs(mix.crickets - this.last.crickets) > 0.01) {
+      this.cricketGain.gain.setTargetAtTime(0.012 * mix.crickets, now, 1.5);
+      this.last.crickets = mix.crickets;
+    }
+    this.birdLevel = mix.birds;
+    if (this.birdLevel > 0.02 && now >= this.nextChirp) {
+      this.chirp(ctx, this.birdLevel);
+      this.nextChirp = now + 1.2 + (Math.random() * 4.5) / Math.max(0.3, this.birdLevel);
+    }
+  }
+
+  /** Looping noise through a low-pass whose cut-off (and level) the mixer sets. */
+  private startRain(ctx: AudioContext): void {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.6;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 5200;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start();
+    this.rainGain = gain;
+    this.rainFilter = filter;
+  }
+
+  /** A soft trill: a high tone pulsed on and off about fourteen times a second. */
+  private startCrickets(ctx: AudioContext): void {
+    const tone = ctx.createOscillator();
+    tone.frequency.value = 4300;
+    const pulse = ctx.createGain();
+    pulse.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 14;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.5;
+    lfo.connect(depth).connect(pulse.gain);
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    tone.connect(pulse).connect(level).connect(ctx.destination);
+    tone.start();
+    lfo.start();
+    this.cricketGain = level;
+  }
+
+  /** One little bird: two or three quick rising notes. */
+  private chirp(ctx: AudioContext, level: number): void {
+    const now = ctx.currentTime;
+    const notes = 2 + Math.floor(Math.random() * 2);
+    const base = 2400 + Math.random() * 1800;
+    for (let n = 0; n < notes; n++) {
+      const start = now + n * 0.13;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base * (1 + n * 0.08), start);
+      osc.frequency.exponentialRampToValueAtTime(base * (1.35 + n * 0.08), start + 0.09);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.022 * level, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0005, start + 0.1);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.12);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
     }
   }
 

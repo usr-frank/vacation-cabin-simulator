@@ -1,5 +1,20 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, Vector3, type Scene } from 'three/webgpu';
-import { color, dot, max, mix, positionWorldDirection, pow, smoothstep, uniform } from 'three/tsl';
+import {
+  color,
+  dot,
+  floor,
+  fract,
+  length,
+  max,
+  mix,
+  positionWorldDirection,
+  pow,
+  sin,
+  smoothstep,
+  time,
+  uniform,
+  vec3,
+} from 'three/tsl';
 import type { EnvLook } from './seasonBlend';
 
 /** Golden-hour palette. Fog colour == horizon colour so distant trees melt into the sky. */
@@ -11,6 +26,7 @@ const SUN_CORE = '#fff1d2';
 const DUSK_HORIZON = '#e0906e';
 const DUSK_ZENITH = '#4a5784';
 const DUSK_SUN = '#ff8a52';
+const NIGHT_ZENITH = '#1b2350';
 
 /** Low sun behind the player's start, so the cabin front is lit warmly. */
 const SUN_OFFSET = new Vector3(30, 15, 24);
@@ -21,6 +37,8 @@ export interface Sky {
   sun: DirectionalLight;
   /** Blend toward dusk: 0 golden afternoon – 1 evening settled in. */
   setDusk(amount: number): void;
+  /** Stars: 0 none – 1 a full clear night (the sky also deepens). */
+  setStars(amount: number): void;
   /** The season's and weather's colours and light (call each frame; cheap). */
   setLook(look: EnvLook): void;
   /** Keep the shadow box centred on `focus`, snapped to shadow texels (no shimmer). */
@@ -35,12 +53,28 @@ export function addSky(scene: Scene): Sky {
   const zenithDay = uniform(new Color(ZENITH));
   const dir = positionWorldDirection;
   const horizon = mix(horizonDay, color(DUSK_HORIZON), dusk);
-  const zenith = mix(zenithDay, color(DUSK_ZENITH), dusk);
+  const stars = uniform(0);
+  // A deeper, bluer zenith when the stars are out.
+  const zenith = mix(
+    mix(zenithDay, color(DUSK_ZENITH), dusk),
+    color(NIGHT_ZENITH),
+    stars.mul(0.75),
+  );
   const gradient = mix(horizon, zenith, smoothstep(-0.02, 0.55, dir.y));
   const toward = max(dot(dir, sunDir), 0);
   const haze = mix(color(SUN_HAZE), color(DUSK_SUN), dusk).mul(pow(toward, 6).mul(0.45));
   const core = color(SUN_CORE).mul(pow(toward, 600).mul(dusk.oneMinus().mul(2).add(1)));
-  scene.backgroundNode = gradient.add(haze).add(core);
+  // Stars: sparse points on a cube grid over the sky, each twinkling on its own beat.
+  const cell = floor(dir.mul(120));
+  const rand = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+  const local = fract(dir.mul(120)).sub(0.5);
+  const twinkle = sin(time.mul(1.6).add(rand.mul(60)))
+    .mul(0.25)
+    .add(0.75);
+  const point = smoothstep(0.988, 0.994, rand).mul(smoothstep(0.34, 0.12, length(local)));
+  const high = smoothstep(0.08, 0.4, dir.y);
+  const starlight = vec3(1, 0.97, 0.9).mul(point.mul(twinkle).mul(high).mul(stars).mul(2.2));
+  scene.backgroundNode = gradient.add(haze).add(core).add(starlight);
   const fog = new Fog(HORIZON, 30, 105);
   scene.fog = fog;
 
@@ -99,6 +133,9 @@ export function addSky(scene: Scene): Sky {
       amount = t;
       dusk.value = t;
       apply();
+    },
+    setStars(next) {
+      stars.value = Math.min(1, Math.max(0, next));
     },
     setLook(look) {
       horizonDay.value.copy(look.horizon);

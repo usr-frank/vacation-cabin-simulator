@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clearYardPatch, restUntilMorning, todayRecap } from './chores';
 import { dayOfSeason, SEASON_LOOKS, snowDepth, WEATHER_LOOKS } from './seasonLook';
 import { DAYS_PER_SEASON, SEASONS } from './season';
+import { seasonSounds } from './seasonAmbience';
 import { createInitialState } from './state';
 import { weatherNote, weatherOn, type Weather } from './weather';
 import { clearPatch, createYard, overnightYard, seedYard, YARD_PATCH_IDS } from './yard';
@@ -154,5 +155,39 @@ describe('snow depth', () => {
     expect(dayOfSeason(1)).toBe(1);
     expect(dayOfSeason(DAYS_PER_SEASON + 1)).toBe(1);
     expect(dayOfSeason(DAYS_PER_SEASON)).toBe(DAYS_PER_SEASON);
+  });
+});
+
+describe('seasonal sounds', () => {
+  const clear = (season: Weather['season']): Weather => ({
+    season,
+    sky: 'clear',
+    intensity: 0,
+    windy: false,
+    starry: true,
+  });
+
+  it('plays birds by day in the warm seasons, crickets on summer evenings, never both', () => {
+    expect(seasonSounds(clear('spring'), false).birds).toBe(1);
+    expect(seasonSounds(clear('winter'), false).birds).toBe(0);
+    expect(seasonSounds(clear('summer'), true).birds).toBe(0);
+    expect(seasonSounds(clear('summer'), true).crickets).toBe(1);
+    expect(seasonSounds(clear('summer'), false).crickets).toBe(0);
+    expect(seasonSounds(clear('autumn'), true).crickets).toBe(0);
+  });
+
+  it('is rainy and breezier when the weather says so', () => {
+    const rain: Weather = { ...clear('spring'), sky: 'rain', intensity: 2, starry: false };
+    expect(seasonSounds(rain, false).rain).toBe(1);
+    expect(seasonSounds(rain, false).birds).toBeLessThan(0.5);
+    expect(seasonSounds(clear('winter'), false).wind).toBeGreaterThan(
+      seasonSounds(clear('spring'), false).wind,
+    );
+    for (const d of days) {
+      const s = seasonSounds(weatherOn(d), d % 2 === 0);
+      for (const v of [s.rain, s.birds, s.crickets]) expect(v).toBeGreaterThanOrEqual(0);
+      for (const v of [s.rain, s.birds, s.crickets]) expect(v).toBeLessThanOrEqual(1);
+      expect(s.wind).toBeGreaterThanOrEqual(1);
+    }
   });
 });
