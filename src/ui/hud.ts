@@ -35,12 +35,19 @@ export const ui = {
 
 export type MenuAction = 'binder' | 'guestbook' | 'edit' | 'new' | 'export' | 'import' | 'close';
 
+function setMenuOpen(open: boolean): void {
+  ui.menu.hidden = !open;
+  ui.menuButton.setAttribute('aria-expanded', String(open));
+}
+
+/** Folds the menu away (a paper card opening over it shouldn't leave it open behind). */
+export function closeMenu(): void {
+  if (!ui.menu.hidden) setMenuOpen(false);
+}
+
 /** Small HUD menu (top-left). */
 export function setupMenu(onAction: (action: MenuAction) => void): void {
-  const setOpen = (open: boolean): void => {
-    ui.menu.hidden = !open;
-    ui.menuButton.setAttribute('aria-expanded', String(open));
-  };
+  const setOpen = setMenuOpen;
   ui.menuButton.addEventListener('click', () => setOpen(ui.menu.hidden !== false));
   ui.menu.addEventListener('click', (e) => {
     const target = e.target instanceof HTMLElement ? e.target.closest('button') : null;

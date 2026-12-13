@@ -68,6 +68,7 @@ import { createInitialState, seasonOf, type GameState } from './systems/state';
 import { openCreator, type CreatorHandle } from './ui/creator';
 import { guestbookCard, type GuestbookPage } from './ui/guestbook';
 import { openBinder, Nudge } from './ui/guide';
+import { Bedtime } from './ui/bedtime';
 import { RitualPills } from './ui/rituals';
 import { blink, setupMenu, showToast, ui } from './ui/hud';
 import {
@@ -88,13 +89,24 @@ function persist(state: GameState): void {
   void saveGame(state).catch((err: unknown) => console.warn('Save failed', err));
 }
 
+/** Shown on the start screen when a newer version wrote the save (a stale cached page). */
+class NewerSaveError extends Error {}
+
 async function boot(): Promise<void> {
+  const stored = await loadGame().catch(() => undefined);
+  // Never run (and save) an older page over a newer version's cabin.
+  if (stored?.kind === 'newer') throw new NewerSaveError();
   const renderer = await createRenderer(ui.app);
   const canvas = renderer.domElement;
-  const loaded = await loadGame().catch(() => undefined);
+  const loaded = stored?.state;
   let state: GameState = loaded ?? createInitialState();
   // Write the save back in the current schema, so an upgraded older save is stored as such.
   if (loaded) persist(loaded);
+  /** A note for the player once the HUD is up (e.g. an unreadable save was set aside). */
+  let notice =
+    stored?.kind === 'invalid'
+      ? 'The saved cabin couldn’t be read, so a fresh one is ready. The old save was kept aside.'
+      : undefined;
   // Start fetching the Blender parts (player + companion) while the world is built.
   const firstCharacter = Promise.all([
     prepareCharacter(state.character ?? defaultCharacter()),
@@ -237,7 +249,10 @@ async function boot(): Promise<void> {
     showGuestbook('entries');
   };
 
+  const bedtime = new Bedtime();
+
   const offerRest = (): void => {
+    if (bedtime.asleep) return;
     input.setEnabled(false);
     openCard(
       'Turn in for the night?',
@@ -248,18 +263,26 @@ async function boot(): Promise<void> {
           label: 'Sleep until morning',
           primary: true,
           onClick: () => {
-            const morning = restUntilMorning(state);
-            blink(true);
-            // Swap the day while the screen is dark.
-            window.setTimeout(() => {
-              commit(morning.state);
-              showHudDay();
-              showToast(morning.message, true);
-            }, 900);
+            bedtime.sleep(
+              () => {
+                input.setEnabled(false); // hold still while the screen goes dark
+                blink(true);
+              },
+              () => {
+                // Swap the day while the screen is dark, from the state as it is now.
+                const morning = restUntilMorning(state);
+                commit(morning.state);
+                showHudDay();
+                showToast(morning.message, true);
+                input.setEnabled(true);
+              },
+            );
           },
         },
       ],
-      () => input.setEnabled(true),
+      () => {
+        if (!bedtime.asleep) input.setEnabled(true);
+      },
     );
   };
 
@@ -453,6 +476,10 @@ async function boot(): Promise<void> {
     showHudDay();
     ui.hud.hidden = false;
     refreshGuide();
+    if (notice) {
+      showToast(notice, true);
+      notice = undefined;
+    }
   };
 
   // --- Character creator -----------------------------------------------------
@@ -506,6 +533,7 @@ async function boot(): Promise<void> {
   };
 
   setupMenu((action) => {
+    if (bedtime.asleep) return; // the new day is a moment away
     closeCard();
     switch (action) {
       case 'binder':
@@ -648,8 +676,12 @@ ui.enter.addEventListener('click', () => {
   audio.unlock();
   ui.enter.disabled = true;
   boot().catch((err: unknown) => {
-    console.error(err);
-    ui.startError.textContent = 'Sorry — this browser could not start the 3D view.';
+    if (err instanceof NewerSaveError) console.warn('Save is from a newer version; not loading.');
+    else console.error(err);
+    ui.startError.textContent =
+      err instanceof NewerSaveError
+        ? 'Your cabin was saved by a newer version of the game. Reload the page to update.'
+        : 'Sorry — this browser could not start the 3D view.';
     ui.startError.hidden = false;
     ui.enter.disabled = false;
   });

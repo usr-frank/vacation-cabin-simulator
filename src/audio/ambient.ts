@@ -13,6 +13,7 @@
 
 import type { RadioStation } from '../systems/interior';
 import { RadioAudio } from './radio';
+import { keepAudioAlive } from './unlock';
 
 export interface AmbientMix {
   /** Fire loudness, 0 (cold or far away) – 1 (roaring, right beside it). */
@@ -40,6 +41,13 @@ export interface AmbientMix {
 
 export class AmbientAudio {
   private ctx: AudioContext | undefined;
+  /**
+   * Every voice plugs in here: a master gain into a soft limiter, so fire, campfire,
+   * rain, wind, the radio and a loon all at once never clip the speaker.
+   */
+  private bus: AudioNode | undefined;
+  /** The paddle splash's noise, made once (not on every stroke). */
+  private paddleNoise: AudioBuffer | undefined;
   private windGain: GainNode | undefined;
   private windFilter: BiquadFilterNode | undefined;
   private fireGain: GainNode | undefined;
@@ -74,12 +82,16 @@ export class AmbientAudio {
     const ctx = new AudioContext();
     this.ctx = ctx;
     void ctx.resume();
+    this.bus = createBus(ctx);
     this.startWind(ctx);
     this.startFire(ctx);
     this.startSizzle(ctx);
     this.startRain(ctx);
     this.startCrickets(ctx);
-    this.radio = new RadioAudio(ctx);
+    this.radio = new RadioAudio(ctx, this.bus);
+    // iOS leaves the context "interrupted" after a call, Siri or the screen locking, and
+    // only a touch may resume it: retry on the next tap or key while it isn't running.
+    keepAudioAlive(ctx, window);
   }
 
   suspend(): void {
@@ -107,7 +119,7 @@ export class AmbientAudio {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(0.13, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.16);
     osc.onended = () => {
@@ -122,14 +134,17 @@ export class AmbientAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
     const length = 0.38;
-    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) {
-      const t = i / data.length;
-      data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.min(1, t * 1.4)) * (1 - t);
+    if (!this.paddleNoise) {
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length;
+        data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.min(1, t * 1.4)) * (1 - t);
+      }
+      this.paddleNoise = buffer;
     }
     const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.paddleNoise;
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
     band.frequency.setValueAtTime(900, now);
@@ -137,7 +152,7 @@ export class AmbientAudio {
     band.Q.value = 0.9;
     const gain = ctx.createGain();
     gain.gain.value = 0.16;
-    noise.connect(band).connect(gain).connect(ctx.destination);
+    noise.connect(band).connect(gain).connect(this.out(ctx));
     noise.start(now);
     noise.onended = () => {
       noise.disconnect();
@@ -153,7 +168,7 @@ export class AmbientAudio {
     thump.gain.setValueAtTime(0, now);
     thump.gain.linearRampToValueAtTime(0.07, now + 0.015);
     thump.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.connect(thump).connect(ctx.destination);
+    osc.connect(thump).connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.25);
     osc.onended = () => {
@@ -175,7 +190,7 @@ export class AmbientAudio {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(water ? 0.2 : 0.1, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.out(ctx));
     osc.start(now);
     osc.stop(now + 0.34);
     osc.onended = () => {
@@ -210,7 +225,7 @@ export class AmbientAudio {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(0.05 * level, now + length * 0.3);
     gain.gain.linearRampToValueAtTime(0.0001, now + length);
-    osc.connect(band).connect(gain).connect(ctx.destination);
+    osc.connect(band).connect(gain).connect(this.out(ctx));
     osc.start(now);
     tremble.start(now);
     osc.stop(now + length + 0.05);
@@ -222,6 +237,11 @@ export class AmbientAudio {
       band.disconnect();
       gain.disconnect();
     };
+  }
+
+  /** Where voices connect: the limited master bus (the speakers before unlock()). */
+  private out(ctx: AudioContext): AudioNode {
+    return this.bus ?? ctx.destination;
   }
 
   /** Eases the mix toward `mix` (cheap: only touches the graph when it changes). */
@@ -301,7 +321,7 @@ export class AmbientAudio {
     filter.frequency.value = 5200;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.connect(filter).connect(gain).connect(this.out(ctx));
     source.start();
     this.rainGain = gain;
     this.rainFilter = filter;
@@ -320,7 +340,7 @@ export class AmbientAudio {
     lfo.connect(depth).connect(pulse.gain);
     const level = ctx.createGain();
     level.gain.value = 0;
-    tone.connect(pulse).connect(level).connect(ctx.destination);
+    tone.connect(pulse).connect(level).connect(this.out(ctx));
     tone.start();
     lfo.start();
     this.cricketGain = level;
@@ -341,7 +361,7 @@ export class AmbientAudio {
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(0.022 * level, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0005, start + 0.1);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(this.out(ctx));
       osc.start(start);
       osc.stop(start + 0.12);
       osc.onended = () => {
@@ -380,7 +400,7 @@ export class AmbientAudio {
     lfoGain.gain.value = 250;
     lfo.connect(lfoGain).connect(filter.frequency);
 
-    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.connect(filter).connect(gain).connect(this.out(ctx));
     source.start();
     lfo.start();
     this.windGain = gain;
@@ -416,7 +436,7 @@ export class AmbientAudio {
     tone.frequency.value = 2600;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(tone).connect(gain).connect(ctx.destination);
+    source.connect(tone).connect(gain).connect(this.out(ctx));
     source.start();
     this.sizzleGain = gain;
   }
@@ -445,7 +465,7 @@ export class AmbientAudio {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(0.07 * level, now + 0.06);
     gain.gain.exponentialRampToValueAtTime(0.0005, now + length);
-    osc.connect(band).connect(gain).connect(ctx.destination);
+    osc.connect(band).connect(gain).connect(this.out(ctx));
     osc.start(now);
     wobble.start(now);
     osc.stop(now + length + 0.05);
@@ -498,8 +518,22 @@ export class AmbientAudio {
     tone.Q.value = q;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(tone).connect(gain).connect(ctx.destination);
+    source.connect(tone).connect(gain).connect(this.out(ctx));
     source.start();
     return gain;
   }
+}
+
+/** Master gain → limiter → speakers. Headroom for every loop and one-shot together. */
+function createBus(ctx: AudioContext): AudioNode {
+  const master = ctx.createGain();
+  master.gain.value = 0.85;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -9;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.25;
+  master.connect(limiter).connect(ctx.destination);
+  return master;
 }

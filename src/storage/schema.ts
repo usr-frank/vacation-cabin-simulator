@@ -33,7 +33,12 @@ import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../s
 import { sanitizeGrounds, type GroundsState } from '../systems/grounds';
 import { noFish } from '../systems/fishing';
 import { createGarden, sanitizeGarden, type GardenState } from '../systems/garden';
-import { createHosting, sanitizeHosting, type HostingState } from '../systems/guestbook';
+import {
+  createHosting,
+  GUESTBOOK_KEEP,
+  sanitizeHosting,
+  type HostingState,
+} from '../systems/guestbook';
 import { sanitizeLake, type LakeState } from '../systems/lake';
 import { createUpgrades, sanitizeUpgrades, type UpgradesState } from '../systems/upgrades';
 import { seedYard } from '../systems/yard';
@@ -549,6 +554,11 @@ const STEPS: Record<number, (v: never) => unknown> = {
   11: migrateV11toV12,
 };
 
+/** Upper bounds for repaired numbers (far past anything a real save reaches). */
+const MAX_DAY = 1_000_000;
+const MAX_MONEY = 1_000_000_000;
+const MAX_FIREWOOD = 100_000;
+
 /**
  * Validates a current-version save: repairs a companion that no longer suits the
  * character, and interior or guide fields that are missing or out of range.
@@ -562,12 +572,24 @@ function finalize(v: Obj): SaveData | undefined {
     isObject(raw) && isCharacterConfig(raw['character']) && isNpcStop(raw['stop'])
       ? { character: { ...raw['character'] }, stop: raw['stop'] }
       : null;
+  const b = base(v as unknown as SaveBase);
+  // Day, money and firewood drive the calendar, the jar and the stove: whole numbers, in
+  // range, whatever an edited or corrupt file says (day 0 would be "day 0 of spring").
+  const whole = (n: number, min: number, max: number): number =>
+    Math.min(max, Math.max(min, Math.floor(n)));
+  const day = whole(b.day, 1, MAX_DAY);
   return {
-    ...base(v as unknown as SaveBase),
+    day,
+    money: whole(b.money, 0, MAX_MONEY),
+    cabin: {
+      condition: Math.min(100, Math.max(0, b.cabin.condition)),
+      firewood: whole(b.cabin.firewood, 0, MAX_FIREWOOD),
+    },
+    guestbook: b.guestbook.slice(-GUESTBOOK_KEEP),
     schemaVersion: SCHEMA_VERSION,
     character: character === null ? null : { ...character },
     companion: character === null ? null : ensureCompanion(character, stored),
-    interior: sanitizeInterior(v['interior'], v['day'] as number),
+    interior: sanitizeInterior(v['interior'], day),
     guide: sanitizeGuide(v['guide']),
     grounds: sanitizeGrounds(v['grounds']),
     lake: sanitizeLake(v['lake']),
@@ -598,4 +620,30 @@ export function migrateSave(raw: unknown): SaveData | undefined {
     version++;
   }
   return isObject(data) ? finalize(data) : undefined;
+}
+
+/** What a stored or imported blob is, before anything is allowed to overwrite it. */
+export type SaveKind =
+  /** Nothing stored yet: a first launch. */
+  | 'empty'
+  /** A save this version can load (possibly after migrating). */
+  | 'ok'
+  /** Written by a newer version of the game (e.g. a stale cached page). */
+  | 'newer'
+  /** Corrupt, or not a save at all. */
+  | 'invalid';
+
+/**
+ * Classifies a raw save. Only 'empty' and 'ok' may be overwritten: a 'newer' one is
+ * left alone (the page asks for a reload) and an 'invalid' one is kept aside first, so a
+ * stale page or a bad file never wipes a player's cabin.
+ */
+export function classifySave(raw: unknown): SaveKind {
+  if (raw === undefined || raw === null) return 'empty';
+  if (migrateSave(raw)) return 'ok';
+  if (isObject(raw)) {
+    const version = detectVersion(raw);
+    if (version !== undefined && version > SCHEMA_VERSION) return 'newer';
+  }
+  return 'invalid';
 }

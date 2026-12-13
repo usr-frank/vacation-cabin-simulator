@@ -31,7 +31,7 @@ import {
 } from './grounds';
 import { isDusk } from './interior';
 import { gardenRecap, overnightGarden, tendGarden, type GardenOutcome } from './garden';
-import { hostingRecap, overnightHosting } from './guestbook';
+import { addEntry, hostingRecap, overnightHosting } from './guestbook';
 import { lakeRecap, overnightLake } from './lake';
 import { ownsUpgrade } from './upgrades';
 import { seasonOf } from './season';
@@ -289,8 +289,14 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
 
 /** Turn in for the night: the fire burns down, dust settles, and a new day begins. */
 export function restUntilMorning(state: GameState): ChoreResult & { recap: string[] } {
-  const stay = overnightHosting(state.hosting, state.upgrades, state.day);
-  const recap = [...todayRecap(state), ...hostingRecap(stay.hosting)];
+  const stay = overnightHosting(
+    state.hosting,
+    state.upgrades,
+    state.day,
+    state.guestbook[state.guestbook.length - 1],
+  );
+  const guests = hostingRecap(stay.hosting);
+  const recap = [...todayRecap(state), ...guests];
   const day = state.day + 1;
   const page = calendarPage(day);
   const season = page.dayOfSeason === 1 ? ` ${capitalize(page.season)} is here.` : '';
@@ -299,14 +305,19 @@ export function restUntilMorning(state: GameState): ChoreResult & { recap: strin
       ...state,
       day,
       money: state.money + stay.hosting.earnedToday,
-      guestbook: stay.entry ? [...state.guestbook, stay.entry] : state.guestbook,
+      guestbook: stay.entry ? addEntry(state.guestbook, stay.entry) : state.guestbook,
       interior: overnight(state.interior),
       grounds: overnightGrounds(state.grounds, state.day),
       lake: overnightLake(state.lake),
       hosting: stay.hosting,
       garden: overnightGarden(state.garden),
     },
-    message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season} ${weatherNote(weatherOn(day))}`,
+    // The night's guests are part of the morning news (the bedtime card was before they came).
+    message: [
+      `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season}`,
+      weatherNote(weatherOn(day)),
+      ...guests,
+    ].join(' '),
     paper: true,
     recap,
   };

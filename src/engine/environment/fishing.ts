@@ -16,6 +16,7 @@ const ROD_LENGTH = 1.9;
 /** How long the bobber takes to fly out after a cast (seconds). */
 const CAST_TIME = 0.75;
 const UP = new Vector3(0, 1, 0);
+const X_AXIS = new Vector3(1, 0, 0);
 
 export interface FishingGear {
   /** The cane rod (tap target and highlight), leaning on the dock rail when nobody is fishing. */
@@ -82,7 +83,7 @@ export function addFishingGear(scene: Scene, bag: ResourceBag): FishingGear {
 
   const restPose = (): void => {
     rod.position.set(ROD_SPOT.x, DOCK.y, ROD_SPOT.z);
-    rod.quaternion.setFromAxisAngle(new Vector3(1, 0, 0), -0.32); // leans out over the water
+    rod.quaternion.setFromAxisAngle(X_AXIS, -0.32); // leans out over the water
     rod.rotateY(0.3);
   };
   restPose();

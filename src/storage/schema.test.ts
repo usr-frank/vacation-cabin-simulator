@@ -3,7 +3,7 @@ import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
 import { createGarden } from '../systems/garden';
 import { createGrounds } from '../systems/grounds';
-import { createHosting } from '../systems/guestbook';
+import { createHosting, GUESTBOOK_KEEP } from '../systems/guestbook';
 import { createLake } from '../systems/lake';
 import { seedYard } from '../systems/yard';
 import { createGuide } from '../systems/guide';
@@ -11,6 +11,7 @@ import { createInterior, freshDay } from '../systems/interior';
 import { createInitialState } from '../systems/state';
 import { createUpgrades } from '../systems/upgrades';
 import {
+  classifySave,
   detectVersion,
   migrateSave,
   migrateV1toV2,
@@ -776,5 +777,52 @@ describe('migrateSave', () => {
     expect(migrateSave({ ...createInitialState(), schemaVersion: SCHEMA_VERSION + 1 })).toBe(
       undefined,
     );
+  });
+
+  it('classifies what is stored before anything may overwrite it', () => {
+    expect(classifySave(undefined)).toBe('empty');
+    expect(classifySave(null)).toBe('empty');
+    expect(classifySave(v1)).toBe('ok');
+    expect(classifySave(createInitialState())).toBe('ok');
+    expect(classifySave({ ...createInitialState(), schemaVersion: SCHEMA_VERSION + 1 })).toBe(
+      'newer',
+    );
+    // A future format may look nothing like this one: never judged, never overwritten.
+    expect(classifySave({ ...createInitialState(), schemaVersion: 99, day: 'x' })).toBe('newer');
+    expect(classifySave('{"day":')).toBe('invalid');
+    expect(classifySave({ ...v1, cabin: null })).toBe('invalid');
+  });
+
+  it('repairs an out-of-range day, jar and woodpile instead of breaking the calendar', () => {
+    const bad = {
+      ...createInitialState(),
+      day: 0,
+      money: -40.5,
+      cabin: { condition: 180, firewood: 2.7 },
+    };
+    const out = migrateSave(bad);
+    expect(out?.day).toBe(1);
+    expect(out?.money).toBe(0);
+    expect(out?.cabin).toEqual({ condition: 100, firewood: 2 });
+    expect(out?.interior.calendarDay).toBe(1);
+    expect(migrateSave({ ...createInitialState(), day: -12.5 })?.day).toBe(1);
+    expect(migrateSave({ ...createInitialState(), day: 30.9, money: 12.9 })).toMatchObject({
+      day: 30,
+      money: 12,
+    });
+    // An old save with a fractional day comes through whole as well.
+    expect(migrateSave({ ...v1, day: 3.5 })?.day).toBe(3);
+  });
+
+  it('keeps only the newest guestbook pages of an imported save', () => {
+    const pages = Array.from({ length: GUESTBOOK_KEEP + 25 }, (_, i) => ({
+      day: i + 1,
+      guest: 'Rowan',
+      note: `Night ${i + 1}`,
+    }));
+    const out = migrateSave({ ...createInitialState(), day: 200, guestbook: pages });
+    expect(out?.guestbook).toHaveLength(GUESTBOOK_KEEP);
+    expect(out?.guestbook[0]?.day).toBe(26);
+    expect(out?.guestbook.at(-1)?.day).toBe(GUESTBOOK_KEEP + 25);
   });
 });

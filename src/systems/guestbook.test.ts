@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { restUntilMorning } from './chores';
 import {
+  addEntry,
   createHosting,
+  GUESTBOOK_KEEP,
   guestEarnings,
   guestNightOn,
   guestOn,
@@ -11,7 +13,8 @@ import {
   toggleHosting,
 } from './guestbook';
 import { createInitialState } from './state';
-import { createUpgrades, UPGRADE_IDS } from './upgrades';
+import { buyUpgrade, createUpgrades, UPGRADE_IDS, UPGRADES } from './upgrades';
+import type { GameState } from './state';
 
 describe('weekend hosting', () => {
   it('opens and closes the cabin to guests', () => {
@@ -107,5 +110,98 @@ describe('weekend hosting', () => {
     });
     expect(sanitizeHosting('guests')).toEqual(createHosting());
     expect(sanitizeHosting({ open: 1 })).toEqual({ open: false, hosted: 0, earnedToday: 0 });
+  });
+});
+
+/** Sleeps `nights` times from `state`, buying whatever the jar affords each morning. */
+function host(state: GameState, nights: number, buy = true) {
+  let s = state;
+  const bought: { id: string; day: number }[] = [];
+  const mornings: string[] = [];
+  for (let n = 0; n < nights; n++) {
+    const r = restUntilMorning(s);
+    s = r.state;
+    mornings.push(r.message);
+    if (!buy) continue;
+    for (const id of UPGRADE_IDS) {
+      const b = buyUpgrade(s.upgrades, id, s.money);
+      if (b.outcome === 'bought') {
+        s = { ...s, upgrades: b.upgrades, money: b.money };
+        bought.push({ id, day: s.day });
+      }
+    }
+  }
+  return { state: s, bought, mornings };
+}
+
+const openCabin = (): GameState => ({
+  ...createInitialState(),
+  hosting: toggleHosting(createHosting()),
+});
+
+describe('a month of hosting from a fresh save', () => {
+  it('paces guests, earnings and purchases steadily over 30 nights', () => {
+    const { state, bought, mornings } = host(openCabin(), 30);
+    // Roughly three nights in four, never every night and never none.
+    expect(state.hosting.hosted).toBeGreaterThanOrEqual(18);
+    expect(state.hosting.hosted).toBeLessThanOrEqual(27);
+    // One entry per guest-night, all whole-dollar earnings.
+    expect(state.guestbook).toHaveLength(state.hosting.hosted);
+    expect(Number.isInteger(state.money)).toBe(true);
+    expect(state.money).toBeGreaterThanOrEqual(0);
+    // The cheapest upgrade (the herb box) is within reach in the first week…
+    expect(bought[0]?.id).toBe('herb-garden');
+    expect(bought[0]?.day).toBeLessThanOrEqual(7);
+    // …and the dearest (the hot tub) takes a couple of weeks of guests.
+    const tub = bought.find((b) => b.id === 'hot-tub');
+    expect(tub?.day ?? Infinity).toBeGreaterThan(10);
+    // Each guest-night is in the morning news.
+    const told = mornings.filter((m) => m.includes('tucked in the jar')).length;
+    expect(told).toBe(state.hosting.hosted);
+  });
+
+  it('pays exactly what each night’s guest left, and nothing while closed', () => {
+    const open = host(openCabin(), 30, false).state;
+    expect(open.money).toBe(10 * open.hosting.hosted); // no upgrades: $10 a night
+    const closed = host(createInitialState(), 30, false).state;
+    expect(closed.money).toBe(0);
+    expect(closed.guestbook).toEqual([]);
+    expect(closed.hosting.hosted).toBe(0);
+  });
+
+  it('meets every guest over a season or two, and never the same guest or note twice running', () => {
+    const { state } = host(openCabin(), 160, false);
+    const names = new Set(state.guestbook.map((e) => e.guest));
+    expect(names.size).toBe(12);
+    for (let i = 1; i < state.guestbook.length; i++) {
+      const [a, b] = [state.guestbook[i - 1], state.guestbook[i]];
+      expect(b?.guest).not.toBe(a?.guest);
+      expect(b?.note).not.toBe(a?.note);
+    }
+  });
+
+  it('keeps the guestbook to its newest pages however long the cabin is hosted', () => {
+    const { state } = host(openCabin(), 400, false);
+    expect(state.hosting.hosted).toBeGreaterThan(GUESTBOOK_KEEP);
+    expect(state.guestbook).toHaveLength(GUESTBOOK_KEEP);
+    expect(state.guestbook.at(-1)?.day).toBeGreaterThan(380); // the newest note is kept
+    const kept = addEntry([], { day: 1, guest: 'Rowan', note: 'Hi' });
+    expect(kept).toHaveLength(1);
+  });
+
+  it('tells the morning about the night’s guest, and stays quiet on a quiet night', () => {
+    const guestDay = [1, 2, 3, 4, 5, 6, 7, 8].find(guestNightOn) ?? 1;
+    const quietDay = [1, 2, 3, 4, 5, 6, 7, 8].find((d) => !guestNightOn(d)) ?? 4;
+    const guest = restUntilMorning({ ...openCabin(), day: guestDay });
+    expect(guest.message).toContain('$10 tucked in the jar');
+    const quiet = restUntilMorning({ ...openCabin(), day: quietDay });
+    expect(quiet.message).not.toContain('jar');
+  });
+
+  it('can afford the whole catalogue in the end (no upgrade is out of reach)', () => {
+    const total = UPGRADE_IDS.reduce((sum, id) => sum + UPGRADES[id].cost, 0);
+    const { state } = host(openCabin(), 60);
+    expect(state.upgrades.owned).toHaveLength(UPGRADE_IDS.length);
+    expect(total).toBeGreaterThan(0);
   });
 });

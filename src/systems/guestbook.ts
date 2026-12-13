@@ -29,6 +29,35 @@ export function toggleHosting(hosting: HostingState): HostingState {
   return { ...hosting, open: !hosting.open };
 }
 
+/**
+ * Guestbook pages the save keeps: the newest notes. Older pages are tucked away, so a
+ * long-hosted cabin's save (and the card that lists them) never grows without end.
+ */
+export const GUESTBOOK_KEEP = 100;
+
+/** Appends a note, keeping only the newest GUESTBOOK_KEEP. Pure. */
+export function addEntry(
+  guestbook: readonly GuestbookEntry[],
+  entry: GuestbookEntry,
+): GuestbookEntry[] {
+  return [...guestbook, entry].slice(-GUESTBOOK_KEEP);
+}
+
+/**
+ * A well-mixed pick in 0..n-1 for a day. `hashDay` alone (FNV-1a) leaves its low bits
+ * poorly mixed, so `% n` kept landing on the same few guests; a murmur-style finalizer
+ * spreads them evenly.
+ */
+function pick(day: number, salt: number, n: number): number {
+  let h = hashDay(day, salt);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) % n;
+}
+
 /** Roughly three nights in four a guest stays while the cabin is open. */
 export function guestNightOn(day: number): boolean {
   return hashDay(day, 5) % 4 !== 0;
@@ -95,14 +124,25 @@ const NOTES: Record<ReturnType<typeof cabinLean>, readonly string[]> = {
   boutique: NOTES_BOUTIQUE,
 };
 
-/** The guest who stayed on the night after `day`, and what they wrote. */
-export function guestOn(day: number, upgrades: UpgradesState): GuestbookEntry {
+/**
+ * The guest who stayed on the night after `day`, and what they wrote. `last` is the
+ * previous entry: the same guest or the same note never appears twice in a row.
+ */
+export function guestOn(
+  day: number,
+  upgrades: UpgradesState,
+  last?: GuestbookEntry | null,
+): GuestbookEntry {
   const lean = cabinLean(upgrades);
   const notes = NOTES[lean];
+  let g = pick(day, 6, GUEST_NAMES.length);
+  if (GUEST_NAMES[g] === last?.guest) g = (g + 1) % GUEST_NAMES.length;
+  let n = pick(day, 7, notes.length);
+  if (notes[n] === last?.note) n = (n + 1) % notes.length;
   return {
     day,
-    guest: GUEST_NAMES[hashDay(day, 6) % GUEST_NAMES.length] ?? 'A guest',
-    note: notes[hashDay(day, 7) % notes.length] ?? 'Thank you for the quiet.',
+    guest: GUEST_NAMES[g] ?? 'A guest',
+    note: notes[n] ?? 'Thank you for the quiet.',
   };
 }
 
@@ -115,13 +155,14 @@ export function overnightHosting(
   hosting: HostingState,
   upgrades: UpgradesState,
   day: number,
+  last?: GuestbookEntry | null,
 ): { hosting: HostingState; entry: GuestbookEntry | null } {
   if (!hosting.open || !guestNightOn(day)) {
     return { hosting: { ...hosting, earnedToday: 0 }, entry: null };
   }
   return {
     hosting: { open: true, hosted: hosting.hosted + 1, earnedToday: guestEarnings(upgrades) },
-    entry: guestOn(day, upgrades),
+    entry: guestOn(day, upgrades, last),
   };
 }
 

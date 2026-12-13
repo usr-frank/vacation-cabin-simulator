@@ -72,7 +72,10 @@ export class RadioAudio {
   private beat = 0;
   private level = 0;
 
-  constructor(private readonly ctx: AudioContext) {
+  constructor(
+    private readonly ctx: AudioContext,
+    destination: AudioNode = ctx.destination,
+  ) {
     // Everything goes through a narrow "radio" band, then the volume.
     const low = ctx.createBiquadFilter();
     low.type = 'highpass';
@@ -82,7 +85,7 @@ export class RadioAudio {
     this.band.frequency.value = 3600;
     this.out = ctx.createGain();
     this.out.gain.value = 0;
-    low.connect(this.band).connect(this.out).connect(ctx.destination);
+    low.connect(this.band).connect(this.out).connect(destination);
     this.input = low;
     // A constant faint crackle (the record makes it louder).
     this.hiss = ctx.createGain();
@@ -126,6 +129,12 @@ export class RadioAudio {
 
   private schedule(): void {
     const until = this.ctx.currentTime + LOOKAHEAD;
+    // Out of earshot (well away from the radio): the tune pauses rather than building
+    // dozens of silent notes a second; it picks up again as you walk back in.
+    if (this.level < 0.005) {
+      this.next = Math.max(this.next, until);
+      return;
+    }
     while (this.next < until) {
       const t = this.next;
       const b = this.beat++;

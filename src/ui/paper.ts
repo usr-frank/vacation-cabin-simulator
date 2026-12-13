@@ -4,7 +4,7 @@
 
 import { DAYS_PER_SEASON } from '../systems/season';
 import type { CalendarPage, ChecklistItem } from '../systems/interior';
-import { ui } from './hud';
+import { closeMenu, ui } from './hud';
 
 export interface CardAction {
   label: string;
@@ -69,6 +69,7 @@ export function openCard(
   variant?: string,
 ): void {
   closeCard();
+  closeMenu();
   fill(title, body, actions);
   onClosed = onClose;
   if (variant) ui.card.dataset['variant'] = variant;

@@ -74,22 +74,40 @@ export class InputController {
       { signal },
     );
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
-    window.addEventListener('blur', () => this.keys.clear(), { signal });
+    // Switching apps, a system swipe or an alert can swallow the pointerup: let go of
+    // every held key and touch, so the player never keeps walking on their own.
+    window.addEventListener('blur', () => this.releaseAll(), { signal });
+    if (typeof document !== 'undefined') {
+      document.addEventListener(
+        'visibilitychange',
+        () => {
+          if (document.hidden) this.releaseAll();
+        },
+        { signal },
+      );
+    }
   }
 
   /** Disabled while another screen (e.g. the character creator) owns the canvas. */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) {
-      this.keys.clear();
-      this.stick = undefined;
-      this.lookPtr = undefined;
-      this.throwPtr = undefined;
-      this.released = null;
-      this.state.move.x = this.state.move.y = 0;
-      this.state.look.x = this.state.look.y = 0;
-      this.opts.joystick.classList.remove('active');
-    }
+    if (!enabled) this.releaseAll();
+  }
+
+  /** Lets go of every held key, the thumbstick, a look drag and a throw in progress. */
+  private releaseAll(): void {
+    this.keys.clear();
+    this.releasePointers();
+    this.released = null;
+    this.state.look.x = this.state.look.y = 0;
+  }
+
+  private releasePointers(): void {
+    this.stick = undefined;
+    this.lookPtr = undefined;
+    this.throwPtr = undefined;
+    this.state.move.x = this.state.move.y = 0;
+    this.opts.joystick.classList.remove('active');
   }
 
   /**
@@ -134,6 +152,10 @@ export class InputController {
 
   private onDown(e: PointerEvent): void {
     if (!this.enabled) return;
+    // A primary pointer going down means no other finger (or button) is held: any
+    // pointer still tracked lost its pointerup/pointercancel and is stale. Without this
+    // a stale thumbstick keeps the player walking and ignores every new left-side touch.
+    if (e.isPrimary) this.releasePointers();
     capturePointer(this.opts.element, e.pointerId);
     const leftHalf = e.clientX < window.innerWidth / 2;
     if (e.pointerType === 'touch' && leftHalf && !this.stick) {

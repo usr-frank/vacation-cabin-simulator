@@ -199,3 +199,17 @@ describe('dawn ends at the water', () => {
     expect(quiet.events.some((e) => e.type === 'dawn-over')).toBe(false);
   });
 });
+
+describe('highlights on the water', () => {
+  it('never lights up the canoe the player is sitting in', () => {
+    const s = sim();
+    teleport(s.c.world, s.c.player, CANOE_LANDING.x, CANOE_LANDING.z);
+    s.run(0.1);
+    expect(interact(s.c.world, s.c.props.canoe).type).toBe('paddle'); // in reach from the dock
+    boardCanoe(s.c.world, s.c.player);
+    for (let i = 0; i < 20; i++) {
+      s.run(0.1);
+      expect(s.c.world.res.focus).not.toBe(s.c.props.canoe); // it is right underneath
+    }
+  });
+});

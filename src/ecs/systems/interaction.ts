@@ -36,15 +36,18 @@ function invites(world: ClearingWorld, e: Entity): boolean {
 
 /**
  * Tracks the nearest interactable within reach of the player (for highlighting). The
- * chair the player is sitting in never takes the highlight: they're already in it.
+ * chair the player is sitting in, and the canoe they are paddling, never take the
+ * highlight: they're already in it.
  */
 export function interactionSystem(world: ClearingWorld): void {
   let best: Entity | null = null;
   let bestDist = Infinity;
   const player = playerOf(world);
   const seat = player === undefined ? undefined : world.get(player, 'seated')?.seat;
+  const paddling = player !== undefined && world.has(player, 'paddling');
   for (const e of world.query('interactable', 'transform')) {
     if (e === seat) continue;
+    if (paddling && world.get(e, 'interactable')?.action.type === 'paddle') continue;
     if (!besidePlayer(world, e)) continue; // nothing through the cabin walls
     if (!invites(world, e)) continue;
     const reach = world.get(e, 'interactable')?.reach ?? 0;
