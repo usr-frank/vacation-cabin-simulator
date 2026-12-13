@@ -7,6 +7,9 @@ import type { ChoreId } from '../systems/chores';
 import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import type { NoteId } from '../systems/grounds';
+import type { Season } from '../systems/season';
+import { weatherOn, type Weather } from '../systems/weather';
+import type { YardPatchId } from '../systems/yard';
 import { EcsWorld, type Entity } from './world';
 
 /** Position on the ground (metres, Y up) and facing (radians; 0 faces +Z). */
@@ -71,7 +74,9 @@ export type InteractAction =
   /** Sit down in the porch rocking chair. */
   | { type: 'sit' }
   /** A friendly note about a place (the dock, the tool shed). */
-  | { type: 'note'; note: NoteId };
+  | { type: 'note'; note: NoteId }
+  /** Rake the leaves or shovel the snow off one yard patch. */
+  | { type: 'yard'; patch: YardPatchId };
 
 /** Something the player can tap when within `reach` metres (measured to its Transform). */
 export interface Interactable {
@@ -88,6 +93,11 @@ export interface Appearance {
 /** A piece of the cabin the views draw and pick (woodpile, stove, calendar…). */
 export interface Prop {
   id: PropId;
+}
+
+/** A spot where leaves or snow gather. It is tappable only while it has a pile on it. */
+export interface YardPatch {
+  id: YardPatchId;
 }
 
 /** The woodstove's fire. `logs`/`lit` mirror the save; `heat` eases toward them. */
@@ -169,6 +179,7 @@ export interface Components {
   player: Player;
   npc: NpcLoop;
   prop: Prop;
+  yardPatch: YardPatch;
   hearth: Hearth;
   brewer: Brewer;
   dust: Dust;
@@ -204,6 +215,12 @@ export interface Resources {
   radio: RadioStation;
   /** The lakeside firepit is burning (mirrors the save). */
   firepitLit: boolean;
+  /** The season of the in-world day (derived from `day`). */
+  season: Season;
+  /** Today's weather (derived from `day`; constant until the next morning). */
+  weather: Weather;
+  /** Yard patches that still have leaves or snow on them (mirrors the save). */
+  yardPending: readonly YardPatchId[];
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -251,6 +268,9 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     lamps: { table: false, porch: false },
     radio: 'off',
     firepitLit: false,
+    season: 'spring',
+    weather: weatherOn(1),
+    yardPending: [],
     ...res,
   });
 }

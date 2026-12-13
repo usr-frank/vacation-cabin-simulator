@@ -208,6 +208,16 @@ export class GameView implements View {
           const box = TAP_BOXES[prop];
           if (box) targets.push({ entity: e, box, anchor });
         }
+      } else if (this.ecs.get(e, 'yardPatch')) {
+        // A pile of leaves or snow: a generous low box, easy to tap on a phone.
+        targets.push({
+          entity: e,
+          box: new Box3(
+            new Vector3(t.x - 0.8, t.y, t.z - 0.8),
+            new Vector3(t.x + 0.8, t.y + 0.7, t.z + 0.8),
+          ),
+          anchor: new Vector3(t.x, t.y + 0.3, t.z),
+        });
       } else {
         const p = this.lerped(e, new Vector3());
         targets.push({

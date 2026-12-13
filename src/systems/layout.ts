@@ -2,6 +2,8 @@
 // The cabin numbers mirror tools/blender/build_cabin.py and build_interior_props.py
 // (Blender -Y "front" becomes +Z here; Blender Z-up becomes Y-up).
 
+import type { YardPatchId } from './yard';
+
 export interface Rect {
   minX: number;
   maxX: number;
@@ -381,3 +383,17 @@ export const PATHS: readonly { points: [number, number][]; width: number }[] = [
   { points: PATH_LAKE, width: 1.3 },
   { points: PATH_SHED, width: 1.0 },
 ];
+
+/**
+ * Where autumn leaves and winter snow gather round the clearing. Each spot sits just off
+ * the path or a prop (never in the water, a collider, or the cabin). `r` is its pile's
+ * radius, which the views draw and the tap box covers.
+ */
+export const YARD_PATCHES: Record<YardPatchId, { x: number; z: number; r: number }> = {
+  'porch-steps': { x: 1.7, z: STEPS_FRONT_Z + 0.9, r: 0.8 },
+  'front-path': { x: -0.9, z: 1.2, r: 0.9 },
+  woodpile: { x: WOODPILE.x, z: WOODPILE.z + 1.9, r: 0.8 },
+  firepit: { x: FIREPIT.x + 0.2, z: FIREPIT.z + 2.4, r: 0.85 },
+  'dock-path': { x: DOCK.x + 1.3, z: DOCK.z0 - 1.4, r: 0.8 },
+  'shed-door': { x: SHED.x, z: SHED.z + SHED.halfD + 1.4, r: 0.85 },
+};

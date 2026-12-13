@@ -1,6 +1,7 @@
 import type { ChoreId } from '../../systems/chores';
 import type { NoteId } from '../../systems/grounds';
 import { insideCabin } from '../../systems/layout';
+import type { YardPatchId } from '../../systems/yard';
 import { playerOf, type ClearingWorld, type InteractAction } from '../components';
 import type { Entity } from '../world';
 import { greet } from './npcLoop';
@@ -65,6 +66,7 @@ export type InteractOutcome =
   | { type: 'binder' }
   | { type: 'sit'; seat: Entity }
   | { type: 'note'; note: NoteId }
+  | { type: 'yard'; patch: YardPatchId }
   | { type: 'none' };
 
 /** The player tapped `target`. Pure rules; the app applies chores to the save state. */
@@ -89,5 +91,7 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'sit', seat: target };
     case 'note':
       return { type: 'note', note: it.action.note };
+    case 'yard':
+      return { type: 'yard', patch: it.action.patch };
   }
 }

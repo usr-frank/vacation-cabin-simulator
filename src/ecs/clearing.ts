@@ -25,6 +25,7 @@ import {
   type ClearingWorld,
 } from './components';
 import { spawnProps, syncGrounds, type Props } from './interior';
+import { spawnYardPatches, syncSeason, type YardPatches } from './season';
 import { npcLoopAt, stopPoint } from './systems/npcLoop';
 import { STOPS } from './npcRoutes';
 import { headingTo } from './math';
@@ -39,6 +40,8 @@ export interface Clearing {
   player: Entity;
   woodpile: Entity;
   props: Props;
+  /** One entity per yard patch (tappable only while it has leaves or snow on it). */
+  yard: YardPatches;
 }
 
 export interface ClearingOptions {
@@ -70,7 +73,10 @@ export function createClearing(opts: ClearingOptions = {}): Clearing {
   for (const c of FALLEN_LOG_COLLIDERS) world.add(world.create(), 'circle', { ...c });
   const day = opts.day ?? 1;
   const props = spawnProps(world, opts.interior ?? createInterior(day), day, opts.firewood ?? 0);
-  syncGrounds(world, opts.grounds ?? createGrounds());
+  const grounds = opts.grounds ?? createGrounds();
+  syncGrounds(world, grounds);
+  const yard = spawnYardPatches(world);
+  syncSeason(world, day, grounds.yard);
 
   const player = world.create();
   world.add(player, 'player', true);
@@ -78,7 +84,7 @@ export function createClearing(opts: ClearingOptions = {}): Clearing {
   world.add(player, 'mover', mover(PLAYER_SPEED, 10, 11));
   world.add(player, 'body', { radius: BODY_RADIUS });
 
-  return { world, player, woodpile: props.woodpile, props };
+  return { world, player, woodpile: props.woodpile, props, yard };
 }
 
 /** Sets (or replaces) how the player looks. */

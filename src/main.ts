@@ -20,6 +20,7 @@ import {
   syncGrounds,
   syncHousehold,
 } from './ecs/interior';
+import { syncSeason } from './ecs/season';
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
 import { greet, react } from './ecs/systems/npcLoop';
@@ -35,6 +36,7 @@ import { createWorld } from './engine/world';
 import { exportSave, importSave, loadGame, saveGame } from './storage/save';
 import { defaultCharacter, randomCharacter, type CharacterConfig } from './systems/character';
 import {
+  clearYardPatch,
   performChore,
   readCalendar,
   restUntilMorning,
@@ -131,6 +133,7 @@ async function boot(): Promise<void> {
     state = { ...next, guide: progressed(next) };
     syncHousehold(clearing.world, state.interior, state.day, state.cabin.firewood);
     syncGrounds(clearing.world, state.grounds);
+    syncSeason(clearing.world, state.day, state.grounds.yard);
     persist(state);
     nudge.set(currentNudge(state.guide));
   };
@@ -242,6 +245,13 @@ async function boot(): Promise<void> {
         case 'note':
           showToast(NOTE_COPY[outcome.note], true);
           break;
+        case 'yard': {
+          const result = clearYardPatch(state, outcome.patch);
+          if (result.state !== state) commit(result.state);
+          showToast(result.message, result.paper);
+          if (result.effect) companionReacts(result.effect);
+          break;
+        }
         case 'greet': // the greeting arrives as an ECS event (speech bubble)
         case 'none':
           break;
