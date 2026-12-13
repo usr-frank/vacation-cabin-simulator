@@ -4,6 +4,7 @@
 import { SCHEMA_VERSION, type SaveData } from '../storage/schema';
 import { createGrounds } from './grounds';
 import { createGuide } from './guide';
+import { createLake } from './lake';
 import { createInterior } from './interior';
 
 export type { GuestbookEntry } from '../storage/schema';
@@ -24,5 +25,6 @@ export function createInitialState(): GameState {
     interior: createInterior(1),
     guide: createGuide(),
     grounds: createGrounds(),
+    lake: createLake(),
   };
 }

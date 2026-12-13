@@ -829,7 +829,8 @@ def join(objects: list[bpy.types.Object], name: str) -> bpy.types.Object:
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.convert(target="MESH")  # applies bevel modifiers
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    bpy.ops.object.join()
+    if len(objects) > 1:  # joining a lone object only logs "No mesh data to join"
+        bpy.ops.object.join()
     obj = bpy.context.view_layer.objects.active
     obj.name = name
     obj.data.name = name

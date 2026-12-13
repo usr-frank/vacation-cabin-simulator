@@ -73,6 +73,8 @@ export type InteractAction =
   | { type: 'binder' }
   /** Sit down in the porch rocking chair. */
   | { type: 'sit' }
+  /** Step up to the skipping stones: pull back and flick to throw. */
+  | { type: 'skip' }
   /** A friendly note about a place (the dock, the tool shed). */
   | { type: 'note'; note: NoteId }
   /** Rake the leaves or shovel the snow off one yard patch. */
@@ -126,6 +128,51 @@ export interface Seated {
   seat: Entity;
   /** Simulation time when they sat down (the sway eases in from there). */
   since: number;
+}
+
+/** Standing at the skipping stones facing the lake: movement is blocked until the player walks away. */
+export interface Skipping {
+  /** Simulation time when the stance began. */
+  since: number;
+}
+
+/** A thrown stone in flight (the transform tracks where it is). */
+export interface Stone {
+  vx: number;
+  vy: number;
+  vz: number;
+  /** How many skips this stone has managed so far. */
+  skips: number;
+  /** Visual spin rate (rad/s), decays with air and water contact. */
+  spin: number;
+}
+
+export type CritterKind = 'loon' | 'deer' | 'bird' | 'firefly';
+
+/** Ambient wildlife: a pure-ECS creature driven by the wildlife system. */
+export interface Critter {
+  kind: CritterKind;
+  /** Behaviour phase for the kind ('drift'/'dive', 'perched'/'flying', 'watch'/'graze'/'wander'/'leave', 'glow'). */
+  mode: string;
+  /** Seconds left in the current phase. */
+  timer: number;
+  /** Home point it wanders or perches around. */
+  homeX: number;
+  homeZ: number;
+  /** Current target point (flight/hop/wander) or drift angle for loons. */
+  tx: number;
+  ty: number;
+  tz: number;
+  /** Progress 0–1 along the current leg (birds in flight, deer ambling). */
+  leg: number;
+  /** Origin point of the current leg (lerped toward tx/ty/tz). */
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  /** Per-critter variation (wobble phase, timers). */
+  seed: number;
+  /** Extra per-kind counter (loon call cooldown, deer calm). */
+  aux: number;
 }
 
 /** Taking a slow sip of today's coffee (the view raises a mug while it lasts). */
@@ -186,6 +233,9 @@ export interface Components {
   skillet: Skillet;
   seated: Seated;
   sipping: Sipping;
+  skipping: Skipping;
+  stone: Stone;
+  critter: Critter;
 }
 
 export interface Resources {
@@ -229,7 +279,13 @@ export type GameEvent =
   | { type: 'greet'; npc: Entity; name: string; line: string; reason: GreetReason }
   | { type: 'npc-arrived'; npc: Entity; stop: NpcStopId }
   /** The player got up from the rocking chair. */
-  | { type: 'stood'; player: Entity };
+  | { type: 'stood'; player: Entity }
+  /** A thrown stone skipped off the water (skips = bounce count so far). */
+  | { type: 'stone-skip'; x: number; z: number; skips: number }
+  /** A thrown stone finished its run (skips = total bounces; water = it splashed in). */
+  | { type: 'stone-sunk'; x: number; z: number; skips: number; water: boolean }
+  /** A distant loon called from the lake. */
+  | { type: 'critter-call'; kind: 'loon'; x: number; z: number };
 
 export type ClearingWorld = EcsWorld<Components, Resources, GameEvent>;
 

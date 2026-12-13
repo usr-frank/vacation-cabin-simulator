@@ -24,6 +24,7 @@ import { syncSeason } from './ecs/season';
 import { CLEARING_SYSTEMS } from './ecs/systems';
 import { interact } from './ecs/systems/interaction';
 import { greet, react } from './ecs/systems/npcLoop';
+import { enterSkipping, isSkipping } from './ecs/systems/stoneSkip';
 import { SystemRunner } from './ecs/world';
 import { buildCharacter, prepareCharacter } from './engine/character/build';
 import { partSetStats } from './engine/character/parts';
@@ -53,6 +54,7 @@ import {
   type GuideState,
 } from './systems/guide';
 import { calendarPage, checklist } from './systems/interior';
+import { recordThrow } from './systems/lake';
 import { seedYard } from './systems/yard';
 import { PROPS } from './systems/layout';
 import { createInitialState, seasonOf, type GameState } from './systems/state';
@@ -243,6 +245,14 @@ async function boot(): Promise<void> {
         case 'binder':
           openWelcomeBinder();
           break;
+        case 'skip':
+          if (isSkipping(clearing.world, clearing.player)) {
+            showToast('Pull back, then let go — flat and quick skips best.');
+          } else {
+            enterSkipping(clearing.world, clearing.player);
+            showToast('Pull back and flick to send a stone skipping. Walk away when you’re done.');
+          }
+          break;
         case 'note':
           showToast(NOTE_COPY[outcome.note], true);
           break;
@@ -295,6 +305,29 @@ async function boot(): Promise<void> {
           state = { ...state, companion: { ...state.companion, stop: ev.stop } };
           persist(state);
         }
+      } else if (ev.type === 'stone-skip') {
+        world.skipping.splash(ev.x, ev.z);
+        audio.plip(ev.skips);
+      } else if (ev.type === 'stone-sunk') {
+        if (ev.water) world.skipping.splash(ev.x, ev.z, true);
+        audio.plunk(ev.water);
+        const { lake: next, outcome } = recordThrow(state.lake, ev.skips);
+        state = { ...state, lake: next };
+        persist(state);
+        const npc = companionOf(clearing.world);
+        if (outcome === 'new-best') {
+          showToast(
+            `A new personal best — ${ev.skips} ${ev.skips === 1 ? 'skip' : 'skips'}!`,
+            true,
+          );
+          if (npc !== undefined) react(clearing.world, npc, 'stone-best');
+        } else if (npc !== undefined) {
+          react(clearing.world, npc, outcome === 'plunk' ? 'stone-plunk' : 'stone-skip');
+        }
+      } else if (ev.type === 'critter-call') {
+        const p = clearing.world.get(clearing.player, 'transform');
+        const d = p ? Math.hypot(p.x - ev.x, p.z - ev.z) : 40;
+        audio.loonCall(Math.min(1, Math.max(0.2, 26 / Math.max(8, d))));
       }
     }
   };

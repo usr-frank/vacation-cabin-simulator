@@ -30,6 +30,7 @@ import {
   type FirepitOutcome,
 } from './grounds';
 import { isDusk } from './interior';
+import { lakeRecap, overnightLake } from './lake';
 import { seasonOf } from './season';
 import { weatherNote, weatherOn } from './weather';
 import { clearPatch, yardKind, yardMessage, type YardPatchId } from './yard';
@@ -135,10 +136,10 @@ const FIREPIT_COPY: Record<FirepitOutcome, string> = {
 
 /** Today's warm recap lines, indoors and out. */
 export function todayRecap(state: GameState): string[] {
-  return dayRecap(
-    state.interior.today,
-    groundsRecap(state.grounds, state.day, isDusk(state.interior.today)),
-  );
+  return dayRecap(state.interior.today, [
+    ...lakeRecap(state.lake),
+    ...groundsRecap(state.grounds, state.day, isDusk(state.interior.today)),
+  ]);
 }
 
 export function performChore(state: GameState, chore: ChoreId): ChoreResult {
@@ -261,6 +262,7 @@ export function restUntilMorning(state: GameState): ChoreResult & { recap: strin
       day,
       interior: overnight(state.interior),
       grounds: overnightGrounds(state.grounds, state.day),
+      lake: overnightLake(state.lake),
     },
     message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season} ${weatherNote(weatherOn(day))}`,
     paper: true,

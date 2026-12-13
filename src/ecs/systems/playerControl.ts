@@ -1,5 +1,6 @@
 import type { ClearingWorld } from '../components';
 import { standUp } from '../interior';
+import { stopSkipping } from './stoneSkip';
 
 /** A push on the thumbstick (or WASD) this firm gets the player up out of a chair. */
 const STAND_INTENT = 0.35;
@@ -16,6 +17,13 @@ export function playerControlSystem(world: ClearingWorld): void {
         continue;
       }
       standUp(world, e); // moving is how you get up; then walk on this same step
+    }
+    if (world.has(e, 'skipping')) {
+      if (Math.hypot(intent.x, intent.z) < STAND_INTENT) {
+        m.wantX = m.wantZ = 0;
+        continue;
+      }
+      stopSkipping(world, e); // walking away ends the stance; then walk on this step
     }
     m.wantX = intent.x * m.maxSpeed;
     m.wantZ = intent.z * m.maxSpeed;

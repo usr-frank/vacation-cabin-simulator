@@ -356,7 +356,7 @@ describe('cabin interior', () => {
 
   it('spawns every prop indoors except the woodpile, porch props and the grounds', () => {
     const s = sim();
-    const outdoors = ['woodpile', 'rocker', 'lantern', 'firepit', 'dock', 'shed'];
+    const outdoors = ['woodpile', 'rocker', 'lantern', 'firepit', 'dock', 'shed', 'stones'];
     for (const [id, e] of Object.entries(s.c.props)) {
       const t = s.pos(e);
       expect(insideCabin(t.x, t.z), id).toBe(!outdoors.includes(id));

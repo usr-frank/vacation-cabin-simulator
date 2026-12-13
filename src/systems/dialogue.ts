@@ -76,7 +76,10 @@ const COLD_STOVE: readonly string[] = [
   'The stove could use a fire, if there’s wood stacked.',
 ];
 
-const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
+/** Stone-skipping banter down at the lake (not chore effects — thrown-stone outcomes). */
+export type StoneReaction = 'stone-plunk' | 'stone-skip' | 'stone-best';
+
+const REACTIONS: Record<ChoreEffect | 'warm-arrival' | StoneReaction, readonly string[]> = {
   'fire-lit': [
     'Ooh, a fire! Come warm your hands.',
     'That crackle is the best sound in the world.',
@@ -122,6 +125,21 @@ const REACTIONS: Record<ChoreEffect | 'warm-arrival', readonly string[]> = {
   'warm-arrival': [
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',
+  ],
+  'stone-plunk': [
+    'Nearly! These stones are fussy.',
+    'Flatter and quicker — like you’re shooing it along the water.',
+    'A good honest plunk. The lake appreciates the effort.',
+  ],
+  'stone-skip': [
+    'Ooh, that one went! Did you see it dance?',
+    'Nice flick of the wrist.',
+    'Plip, plip… that’s a proper throw.',
+  ],
+  'stone-best': [
+    'A personal best! The loons are applauding, I’m sure of it.',
+    'Look at it go — that’s the one to beat.',
+    'Somewhere a fishing osprey just got jealous.',
   ],
 };
 

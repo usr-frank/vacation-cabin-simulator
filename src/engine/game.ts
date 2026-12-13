@@ -25,6 +25,7 @@ import {
 } from '../ecs/interior';
 import { angleDiff } from '../ecs/math';
 import { besidePlayer } from '../ecs/systems/interaction';
+import { throwFromDrag, throwStone } from '../ecs/systems/stoneSkip';
 import type { Entity, SystemRunner } from '../ecs/world';
 import type { CharacterConfig } from '../systems/character';
 import { isDusk } from '../systems/interior';
@@ -41,6 +42,7 @@ import {
   LANTERN,
   PROPS,
   ROCKER_SEAT,
+  SKIP_THROW,
 } from '../systems/layout';
 import { CharacterMount, type CharacterRig } from './character/build';
 import type { View } from './view';
@@ -102,6 +104,15 @@ const SEAT_FP_PITCH = 0.02;
 const FP_MIN_PITCH = -0.45;
 const FP_MAX_PITCH = 0.7;
 const FP_MAX_TURN = 1.9;
+/**
+ * At the skipping stones, the camera settles behind the player's shoulder, looking
+ * out over the lake along the throw line.
+ */
+const SKIP_YAW = SKIP_THROW.heading + Math.PI;
+const SKIP_PITCH = 0.14;
+const SKIP_DISTANCE = 3.1;
+/** Seconds the camera takes to settle after stepping up to the stones. */
+const SKIP_EASE = 1.8;
 /** Eyes a touch in front of the head's pivot, so the face never fills the view. */
 const EYE_FORWARD = 0.12;
 const EYE_UP = 0.1;
@@ -147,6 +158,8 @@ export class GameView implements View {
   private seated = false;
   private seatEase = 0;
   private seatView: SeatView = 'first';
+  private skipping = false;
+  private skipEase = 0;
   private readonly eye = new Vector3();
   /** A mug for the player's hand while they sip (made once, shown when sipping). */
   private readonly mug = makeMug();
@@ -284,6 +297,7 @@ export class GameView implements View {
 
     this.updateRoom(dt);
     this.updateSeat(input.look.x !== 0 || input.look.y !== 0, dt);
+    this.updateSkip(input, dt);
     this.updateCamera(dt);
     const focus = this.ecs.res.focus;
     this.world.update(this.focus, this.ecs.res.time, dt, {
@@ -306,6 +320,14 @@ export class GameView implements View {
       pendingPatches: this.ecs.res.yardPending,
       focusPatch: focus === null ? null : (this.ecs.get(focus, 'yardPatch')?.id ?? null),
     });
+    this.world.skipping.update(this.ecs, this.alpha, this.ecs.res.time, input.pull);
+    this.world.wildlife.update(
+      this.ecs,
+      this.alpha,
+      this.ecs.res.time,
+      dt,
+      isDusk(this.ecs.res.today),
+    );
   }
 
   /** Sitting in the rocker: from the player's eyes ('first', the default) or from behind. */
@@ -331,6 +353,31 @@ export class GameView implements View {
     const show = rig !== undefined && rig.sipAmount > 0.12;
     if (show && this.mug.parent !== rig.hand) rig.hand.add(this.mug);
     else if (!show && this.mug.parent) this.mug.removeFromParent();
+  }
+
+  /**
+   * The skipping stance: while the player stands at the stones, drags pull back a
+   * throw instead of turning the camera, and releasing sends the stone out over
+   * the lake. Stepping in eases the camera behind the throw line once.
+   */
+  private updateSkip(input: ReturnType<InputController['consume']>, dt: number): void {
+    const skipping = this.ecs.has(this.clearing.player, 'skipping');
+    this.input.setThrowMode(skipping);
+    if (skipping !== this.skipping) {
+      this.skipping = skipping;
+      if (skipping) this.skipEase = SKIP_EASE;
+    }
+    if (this.skipEase > 0 && skipping) {
+      this.skipEase -= dt;
+      const k = 1 - Math.exp(-2.2 * dt);
+      this.camYaw += angleDiff(this.camYaw, SKIP_YAW) * k;
+      this.camPitch += (SKIP_PITCH - this.camPitch) * k;
+      this.camDistance += (SKIP_DISTANCE - this.camDistance) * k;
+    }
+    if (input.release && skipping) {
+      const spec = throwFromDrag(input.release.dx, input.release.dy, input.release.flick);
+      throwStone(this.ecs, this.clearing.player, spec);
+    }
   }
 
   /** Sitting down eases the camera out to the porch view; getting up eases it back. */

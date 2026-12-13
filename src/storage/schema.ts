@@ -16,6 +16,8 @@
 //                                             { schemaVersion: 8 } Milestone 8B
 //   v9  grounds gain a yard (autumn leaf piles, winter snow mounds)
 //                                             { schemaVersion: 9 } Milestone 9A
+//   v10 v9 + lake (stone-skipping: personal best, and today's throws)
+//                                             { schemaVersion: 10 } Milestone 9B
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -25,10 +27,11 @@ import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
 import { sanitizeGrounds, type GroundsState } from '../systems/grounds';
+import { createLake, sanitizeLake, type LakeState } from '../systems/lake';
 import { seedYard } from '../systems/yard';
 import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** The v8 grounds, frozen so later changes can't alter the v8 → v9 step. */
 export interface GroundsV8 {
@@ -148,8 +151,19 @@ export interface SaveV9 extends SaveBase {
   grounds: GroundsState;
 }
 
+export interface SaveV10 extends SaveBase {
+  schemaVersion: 10;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  guide: GuideState;
+  grounds: GroundsState;
+  /** Stone skipping at the lake: the personal best, and today's throws. */
+  lake: LakeState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV9;
+export type SaveData = SaveV10;
 
 type Obj = Record<string, unknown>;
 
@@ -377,6 +391,32 @@ export function migrateV8toV9(v: SaveV8): SaveV9 {
   };
 }
 
+/** v9 → v10: the lake arrives with no personal best yet and no stones thrown. */
+export function migrateV9toV10(v: SaveV9): SaveV10 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 10,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...i.today },
+      calendarDay: i.calendarDay,
+      lamps: { ...i.lamps },
+      radio: i.radio,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+    grounds: {
+      firepit: { lit: v.grounds.firepit.lit },
+      campfireToday: v.grounds.campfireToday,
+      yard: { pending: [...v.grounds.yard.pending], doneToday: v.grounds.yard.doneToday },
+    },
+    lake: createLake(),
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
@@ -387,6 +427,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   6: migrateV6toV7,
   7: migrateV7toV8,
   8: migrateV8toV9,
+  9: migrateV9toV10,
 };
 
 /**
@@ -410,6 +451,7 @@ function finalize(v: Obj): SaveData | undefined {
     interior: sanitizeInterior(v['interior'], v['day'] as number),
     guide: sanitizeGuide(v['guide']),
     grounds: sanitizeGrounds(v['grounds']),
+    lake: sanitizeLake(v['lake']),
   };
 }
 

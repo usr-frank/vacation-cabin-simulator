@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
 import { createGrounds } from '../systems/grounds';
+import { createLake } from '../systems/lake';
 import { seedYard } from '../systems/yard';
 import { createGuide } from '../systems/guide';
 import { createInterior, freshDay } from '../systems/interior';
@@ -17,6 +18,7 @@ import {
   migrateV6toV7,
   migrateV7toV8,
   migrateV8toV9,
+  migrateV9toV10,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
@@ -26,6 +28,7 @@ import {
   type SaveV6,
   type SaveV7,
   type SaveV8,
+  type SaveV9,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -333,6 +336,56 @@ describe('migration steps', () => {
     expect(migrateV8toV9({ ...odd, day: 1 }).grounds.yard).toEqual({ pending: [], doneToday: 0 });
   });
 
+  const v9Winter = (): SaveV9 => migrateV8toV9({ ...migrateV7toV8(structuredClone(v7)), day: 100 });
+
+  it('v9 → v10 keeps everything and adds a fresh lake', () => {
+    const v9 = v9Winter();
+    const out = migrateV9toV10(deepFreeze(structuredClone(v9)));
+    expect(out.schemaVersion).toBe(10);
+    expect(out.lake).toEqual({ bestSkips: 0, stonesSkippedToday: 0 });
+    expect(out.interior).toEqual(v9.interior);
+    expect(out.guide).toEqual(v9.guide);
+    expect(out.companion).toEqual(v9.companion);
+    expect(out.cabin).toEqual(v9.cabin);
+    expect(out.grounds).toEqual(v9.grounds);
+    expect(out.grounds.yard.pending.length).toBeGreaterThan(0);
+  });
+
+  it('v9 → v10 copies rather than shares, and ignores a lake v9 never had', () => {
+    const input = v9Winter();
+    const odd = { ...input, lake: { bestSkips: 99, stonesSkippedToday: 5 } } as SaveV9;
+    const out = migrateV9toV10(odd);
+    expect(out.lake).toEqual(createLake());
+    out.grounds.yard.pending.pop();
+    out.grounds.firepit.lit = true;
+    expect(input.grounds.yard.pending.length).toBeGreaterThan(out.grounds.yard.pending.length);
+    expect(input.grounds.firepit.lit).toBe(false);
+  });
+
+  it('every version from v1 to v9 reaches v10 with the same fresh lake', () => {
+    for (const save of [v1, v2, v3, v4, v5, v6, v7, v9Winter()]) {
+      const out = migrateSave(structuredClone(save));
+      expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(out?.lake).toEqual(createLake());
+    }
+  });
+
+  it('keeps a lake record through a save round trip, and repairs a broken one', () => {
+    const saved = migrateSave(structuredClone(v7));
+    if (!saved) throw new Error('expected a save');
+    const lived = { ...saved, lake: { bestSkips: 7, stonesSkippedToday: 3 } };
+    expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
+    for (const lake of [undefined, null, 'pond', { bestSkips: -3 }, { bestSkips: 'many' }]) {
+      expect(migrateSave({ ...saved, lake })?.lake).toEqual(createLake());
+    }
+    expect(
+      migrateSave({ ...saved, lake: { bestSkips: 4.8, stonesSkippedToday: 2 } })?.lake,
+    ).toEqual({
+      bestSkips: 4,
+      stonesSkippedToday: 2,
+    });
+  });
+
   it('repairs a broken yard instead of rejecting the save', () => {
     const saved = migrateSave(structuredClone(v7));
     if (!saved) throw new Error('expected a save');
@@ -372,6 +425,7 @@ describe('migrateSave', () => {
       // Firewood was stacked and twelve days slept indoors: only the hearth nudge is left.
       guide: { dismissed: false, seenSteps: ['firewood', 'inside'] },
       grounds: createGrounds(),
+      lake: createLake(),
     });
   });
 
