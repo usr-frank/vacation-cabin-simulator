@@ -18,6 +18,8 @@
 //                                             { schemaVersion: 9 } Milestone 9A
 //   v10 v9 + lake (stone-skipping: personal best, and today's throws)
 //                                             { schemaVersion: 10 } Milestone 9B
+//   v11 lake gains fish and paddling; today gains dawn (Dawn on the Lake)
+//                                             { schemaVersion: 11 } Milestone 9C
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -27,11 +29,12 @@ import { isCharacterConfig, type CharacterConfig } from '../systems/character';
 import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/companion';
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
 import { sanitizeGrounds, type GroundsState } from '../systems/grounds';
-import { createLake, sanitizeLake, type LakeState } from '../systems/lake';
+import { noFish } from '../systems/fishing';
+import { sanitizeLake, type LakeState } from '../systems/lake';
 import { seedYard } from '../systems/yard';
 import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** The v8 grounds, frozen so later changes can't alter the v8 → v9 step. */
 export interface GroundsV8 {
@@ -122,12 +125,23 @@ export interface SaveV6 extends SaveBase {
   guide: GuideState;
 }
 
+/** The interior as v7–v10 stored it (today's rituals, but before the dawn flag). */
+export type InteriorV10 = Omit<InteriorState, 'today'> & {
+  today: Omit<InteriorState['today'], 'dawn'>;
+};
+
+/** The lake as v10 stored it (stone skipping only). */
+export interface LakeV10 {
+  bestSkips: number;
+  stonesSkippedToday: number;
+}
+
 export interface SaveV7 extends SaveBase {
   schemaVersion: 7;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
   /** The room, now with the kerosene lamps, the radio and two more of today's rituals. */
-  interior: InteriorState;
+  interior: InteriorV10;
   guide: GuideState;
 }
 
@@ -135,7 +149,7 @@ export interface SaveV8 extends SaveBase {
   schemaVersion: 8;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
-  interior: InteriorState;
+  interior: InteriorV10;
   guide: GuideState;
   /** Outside the clearing: the lakeside firepit (lit or cold) and today's campfire. */
   grounds: GroundsV8;
@@ -145,7 +159,7 @@ export interface SaveV9 extends SaveBase {
   schemaVersion: 9;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
-  interior: InteriorState;
+  interior: InteriorV10;
   guide: GuideState;
   /** The firepit, today's campfire, and the yard's leaf piles or snow mounds. */
   grounds: GroundsState;
@@ -155,15 +169,26 @@ export interface SaveV10 extends SaveBase {
   schemaVersion: 10;
   character: CharacterConfig | null;
   companion: CompanionSave | null;
-  interior: InteriorState;
+  interior: InteriorV10;
   guide: GuideState;
   grounds: GroundsState;
   /** Stone skipping at the lake: the personal best, and today's throws. */
+  lake: LakeV10;
+}
+
+export interface SaveV11 extends SaveBase {
+  schemaVersion: 11;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  guide: GuideState;
+  grounds: GroundsState;
+  /** The lake: stone skipping, the canoe and the fish off the dock. */
   lake: LakeState;
 }
 
 /** The current save format. */
-export type SaveData = SaveV10;
+export type SaveData = SaveV11;
 
 type Obj = Record<string, unknown>;
 
@@ -413,7 +438,39 @@ export function migrateV9toV10(v: SaveV9): SaveV10 {
       campfireToday: v.grounds.campfireToday,
       yard: { pending: [...v.grounds.yard.pending], doneToday: v.grounds.yard.doneToday },
     },
-    lake: createLake(),
+    lake: { bestSkips: 0, stonesSkippedToday: 0 },
+  };
+}
+
+/** v10 → v11: a quiet lake (no catches, no paddle yet) and a day that is already well begun. */
+export function migrateV10toV11(v: SaveV10): SaveV11 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 11,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...i.today, dawn: false },
+      calendarDay: i.calendarDay,
+      lamps: { ...i.lamps },
+      radio: i.radio,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+    grounds: {
+      firepit: { lit: v.grounds.firepit.lit },
+      campfireToday: v.grounds.campfireToday,
+      yard: { pending: [...v.grounds.yard.pending], doneToday: v.grounds.yard.doneToday },
+    },
+    lake: {
+      bestSkips: v.lake.bestSkips,
+      stonesSkippedToday: v.lake.stonesSkippedToday,
+      fish: noFish(),
+      caughtToday: noFish(),
+      paddledToday: false,
+    },
   };
 }
 
@@ -428,6 +485,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   7: migrateV7toV8,
   8: migrateV8toV9,
   9: migrateV9toV10,
+  10: migrateV10toV11,
 };
 
 /**

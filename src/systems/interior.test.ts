@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { performChore, readCalendar, restUntilMorning } from './chores';
 import {
+  brewCoffee,
   calendarPage,
   checklist,
   cookMeal,
   createInterior,
   dayRecap,
+  endDawn,
   freshDay,
+  isDawn,
   isDusk,
   overnight,
   RADIO_STATIONS,
@@ -210,8 +213,9 @@ describe('eat, drink and unwind rituals', () => {
         satRockingChair: true,
       },
     };
-    expect(overnight(busy).today).toEqual(freshDay());
-    expect(overnight(createInterior(1)).today).toEqual(freshDay());
+    // Every new morning begins at dawn; nothing else carries over.
+    expect(overnight(busy).today).toEqual({ ...freshDay(), dawn: true });
+    expect(overnight(createInterior(1)).today).toEqual({ ...freshDay(), dawn: true });
   });
 
   it('the bedtime recap only mentions what happened, warmly', () => {
@@ -282,7 +286,7 @@ describe('skillet, porch coffee and the rocking chair as chores', () => {
       state = performChore(state, c).state;
     const night = restUntilMorning(state);
     expect(night.recap).toHaveLength(6);
-    expect(night.state.interior.today).toEqual(freshDay());
+    expect(night.state.interior.today).toEqual({ ...freshDay(), dawn: true });
     expect(restUntilMorning(createInitialState()).recap).toEqual([
       'A quiet day. Those are good too.',
     ]);
@@ -331,7 +335,7 @@ describe('dusk, kerosene lamps and the radio', () => {
     const morning = overnight(evening);
     expect(morning.lamps).toEqual({ table: false, porch: false });
     expect(morning.radio).toBe('off');
-    expect(morning.today).toEqual(freshDay());
+    expect(morning.today).toEqual({ ...freshDay(), dawn: true });
   });
 
   it('the bedtime recap mentions music and lamplight', () => {
@@ -348,5 +352,32 @@ describe('dusk, kerosene lamps and the radio', () => {
     });
     expect(() => tendLamp(frozen, 'table')).not.toThrow();
     expect(() => tuneRadio(frozen)).not.toThrow();
+  });
+});
+
+describe('dawn', () => {
+  it('opens each morning, and clears once the coffee is brewed', () => {
+    expect(isDawn(freshDay())).toBe(false); // a new game opens on the golden afternoon
+    const morning = overnight(createInterior(1));
+    expect(isDawn(morning.today)).toBe(true);
+    expect(isDusk(morning.today)).toBe(false);
+    const brewed = brewCoffee(morning);
+    expect(isDawn(brewed.today)).toBe(false);
+    expect(brewed.today.brewed).toBe(1);
+    expect(isDawn(morning.today)).toBe(true); // pure
+  });
+
+  it('can also end by stepping out to the dock, and ending it twice changes nothing', () => {
+    const morning = overnight(createInterior(1));
+    const out = endDawn(morning);
+    expect(isDawn(out.today)).toBe(false);
+    expect(out.today.brewed).toBe(0);
+    expect(endDawn(out)).toBe(out);
+  });
+
+  it('is repaired from an untrusted save', () => {
+    expect(sanitizeInterior({ today: { dawn: true } }, 3).today.dawn).toBe(true);
+    expect(sanitizeInterior({ today: { dawn: 'yes' } }, 3).today.dawn).toBe(false);
+    expect(sanitizeInterior(null, 3).today.dawn).toBe(false);
   });
 });

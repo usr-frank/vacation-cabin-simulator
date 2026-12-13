@@ -41,6 +41,11 @@ export interface DailyChores {
   litLampsAtDusk: boolean;
   /** Played a record or tuned the FM radio. */
   playedRadio: boolean;
+  /**
+   * The morning after sleep: a soft rose-and-gold dawn that clears once the coffee is brewed or the
+   * player steps out onto the dock. Never a wall clock.
+   */
+  dawn: boolean;
 }
 
 /** The kerosene lamps: one on the side table inside, the lantern by the front door. */
@@ -63,6 +68,7 @@ export function freshDay(): DailyChores {
     satRockingChair: false,
     litLampsAtDusk: false,
     playedRadio: false,
+    dawn: false,
   };
 }
 
@@ -122,7 +128,11 @@ export function stoveHeat(stove: StoveState): number {
 // --- Coffee and sweeping -----------------------------------------------------
 
 export function brewCoffee(interior: InteriorState): InteriorState {
-  return { ...interior, today: { ...interior.today, brewed: interior.today.brewed + 1 } };
+  // Coffee is the day properly starting: the dawn light eases away.
+  return {
+    ...interior,
+    today: { ...interior.today, brewed: interior.today.brewed + 1, dawn: false },
+  };
 }
 
 export function isTidy(interior: InteriorState): boolean {
@@ -255,11 +265,22 @@ export function overnight(interior: InteriorState): InteriorState {
   return {
     stove: { logs: 0, lit: false },
     dust: Math.min(1, interior.dust + DUST_PER_DAY),
-    today: freshDay(),
+    today: { ...freshDay(), dawn: true },
     calendarDay: interior.calendarDay,
     lamps: { table: false, porch: false },
     radio: 'off',
   };
+}
+
+/** The first light after a night's sleep, until the coffee is brewed or the dock is reached. */
+export function isDawn(today: DailyChores): boolean {
+  return today.dawn;
+}
+
+/** The dawn is over: the day has properly begun. */
+export function endDawn(interior: InteriorState): InteriorState {
+  if (!interior.today.dawn) return interior;
+  return { ...interior, today: { ...interior.today, dawn: false } };
 }
 
 /** Tears off the pages for days gone by. Returns how many pages came off. */
@@ -339,6 +360,7 @@ export function sanitizeInterior(raw: unknown, day: number): InteriorState {
       satRockingChair: today['satRockingChair'] === true,
       litLampsAtDusk: today['litLampsAtDusk'] === true,
       playedRadio: today['playedRadio'] === true,
+      dawn: today['dawn'] === true,
     },
     calendarDay: clamp(Math.round(num(raw['calendarDay'], day)), 1, Math.max(1, day)),
     lamps: { table: lamps['table'] === true, porch: lamps['porch'] === true },

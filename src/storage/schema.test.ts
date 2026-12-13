@@ -19,6 +19,7 @@ import {
   migrateV7toV8,
   migrateV8toV9,
   migrateV9toV10,
+  migrateV10toV11,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
@@ -29,6 +30,7 @@ import {
   type SaveV7,
   type SaveV8,
   type SaveV9,
+  type SaveV10,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -355,11 +357,58 @@ describe('migration steps', () => {
     const input = v9Winter();
     const odd = { ...input, lake: { bestSkips: 99, stonesSkippedToday: 5 } } as SaveV9;
     const out = migrateV9toV10(odd);
-    expect(out.lake).toEqual(createLake());
+    expect(out.lake).toEqual({ bestSkips: 0, stonesSkippedToday: 0 });
     out.grounds.yard.pending.pop();
     out.grounds.firepit.lit = true;
     expect(input.grounds.yard.pending.length).toBeGreaterThan(out.grounds.yard.pending.length);
     expect(input.grounds.firepit.lit).toBe(false);
+  });
+
+  const v10Of = (): SaveV10 => migrateV9toV10(v9Winter());
+
+  it('v10 → v11 keeps the lake record and adds an empty tally, and a day already begun', () => {
+    const v10 = v10Of();
+    v10.lake = { bestSkips: 6, stonesSkippedToday: 2 };
+    const out = migrateV10toV11(deepFreeze(structuredClone(v10)));
+    expect(out.schemaVersion).toBe(11);
+    expect(out.lake).toEqual({
+      bestSkips: 6,
+      stonesSkippedToday: 2,
+      fish: { trout: 0, perch: 0, sunfish: 0 },
+      caughtToday: { trout: 0, perch: 0, sunfish: 0 },
+      paddledToday: false,
+    });
+    expect(out.interior.today.dawn).toBe(false);
+    expect(out.interior.stove).toEqual(v10.interior.stove);
+    expect(out.interior.lamps).toEqual(v10.interior.lamps);
+    expect(out.grounds).toEqual(v10.grounds);
+    expect(out.guide).toEqual(v10.guide);
+    expect(out.companion).toEqual(v10.companion);
+  });
+
+  it('v10 → v11 copies rather than shares, and ignores fish or a dawn v10 never had', () => {
+    const input = v10Of();
+    const odd = {
+      ...input,
+      lake: { ...input.lake, fish: { trout: 99, perch: 0, sunfish: 0 } },
+      interior: { ...input.interior, today: { ...input.interior.today, dawn: true } },
+    } as unknown as SaveV10;
+    const out = migrateV10toV11(odd);
+    expect(out.lake.fish).toEqual({ trout: 0, perch: 0, sunfish: 0 });
+    expect(out.interior.today.dawn).toBe(false);
+    out.grounds.yard.pending.pop();
+    out.interior.lamps.table = true;
+    expect(input.grounds.yard.pending.length).toBeGreaterThan(out.grounds.yard.pending.length);
+    expect(input.interior.lamps.table).toBe(false);
+  });
+
+  it('every version from v1 to v10 reaches v11 with a quiet lake and a day already begun', () => {
+    for (const save of [v1, v2, v3, v4, v5, v6, v7, v9Winter(), v10Of()]) {
+      const out = migrateSave(structuredClone(save));
+      expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(out?.lake).toEqual(createLake());
+      expect(out?.interior.today.dawn).toBe(false);
+    }
   });
 
   it('every version from v1 to v9 reaches v10 with the same fresh lake', () => {
@@ -373,17 +422,23 @@ describe('migration steps', () => {
   it('keeps a lake record through a save round trip, and repairs a broken one', () => {
     const saved = migrateSave(structuredClone(v7));
     if (!saved) throw new Error('expected a save');
-    const lived = { ...saved, lake: { bestSkips: 7, stonesSkippedToday: 3 } };
+    const lived = {
+      ...saved,
+      lake: {
+        bestSkips: 7,
+        stonesSkippedToday: 3,
+        fish: { trout: 2, perch: 0, sunfish: 1 },
+        caughtToday: { trout: 1, perch: 0, sunfish: 0 },
+        paddledToday: true,
+      },
+    };
     expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
     for (const lake of [undefined, null, 'pond', { bestSkips: -3 }, { bestSkips: 'many' }]) {
       expect(migrateSave({ ...saved, lake })?.lake).toEqual(createLake());
     }
     expect(
       migrateSave({ ...saved, lake: { bestSkips: 4.8, stonesSkippedToday: 2 } })?.lake,
-    ).toEqual({
-      bestSkips: 4,
-      stonesSkippedToday: 2,
-    });
+    ).toEqual({ ...createLake(), bestSkips: 4, stonesSkippedToday: 2 });
   });
 
   it('repairs a broken yard instead of rejecting the save', () => {
@@ -480,7 +535,10 @@ describe('migrateSave', () => {
   it('v7 → current: keeps the lamps and the radio, with a cold firepit', () => {
     const out = migrateSave(structuredClone(v7));
     expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(out?.interior).toEqual(v7.interior);
+    expect(out?.interior).toEqual({
+      ...v7.interior,
+      today: { ...v7.interior.today, dawn: false },
+    });
     expect(out?.grounds).toEqual(createGrounds());
   });
 
