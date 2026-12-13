@@ -1,6 +1,6 @@
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Group } from 'three/webgpu';
+import type { AnimationClip, Group } from 'three/webgpu';
 import { assets } from 'virtual:asset-list';
 
 let loader: GLTFLoader | undefined;
@@ -28,10 +28,21 @@ export function hasAsset(path: string): boolean {
  * absent or fails to load, so callers can keep a procedural fallback.
  */
 export async function loadModel(path: string): Promise<Group | undefined> {
+  return (await loadGltf(path))?.scene;
+}
+
+/** A loaded .glb: its scene and any animation clips. */
+export interface LoadedGltf {
+  scene: Group;
+  animations: AnimationClip[];
+}
+
+/** Like `loadModel`, but keeps the file's animation clips too. */
+export async function loadGltf(path: string): Promise<LoadedGltf | undefined> {
   if (!hasAsset(path)) return undefined;
   try {
     const gltf = await getLoader().loadAsync(`${import.meta.env.BASE_URL}assets/${path}`);
-    return gltf.scene;
+    return { scene: gltf.scene, animations: gltf.animations };
   } catch (err) {
     console.warn(`Could not load ${path}; using the fallback.`, err);
     return undefined;

@@ -21,7 +21,20 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 10, The Guestbook & Two Ways to Live.**
+> **Status: Milestone 11, Character Graphics Overhaul.**
+>
+> - **Real, skinned characters.** You and your companion are now smooth,
+>   stylized skinned meshes (built from the CC0 Quaternius base characters) with
+>   softened, cozy proportions, matte skin, warm eyes and real hair.
+> - **Natural motion.** An `AnimationMixer` cross-fades breathing idles, a walk
+>   that matches your speed step for step, a jog at full tilt, and a relaxed
+>   seated pose for the porch rocker and the canoe. Heads glance about, older
+>   adults stoop a little, and the arm really lifts your mug to sip.
+> - **Five tailored outfits** with baked fabric (plaid, denim, cable knit,
+>   quilted nylon, fleece) and no skin poking through, under 10,000 triangles
+>   in every combination. Your saved characters (v12) look the same, only better.
+>
+> **Milestone 10, The Guestbook & Two Ways to Live:**
 >
 > - **A paper guestbook** sits on the side table beside the lamp (and in the ☰
 >   menu). Tick **Open to weekend guests** and, some nights while you sleep, a
@@ -222,43 +235,48 @@ Your character is saved in IndexedDB with the rest of your save.
 
 ### Parts
 
-- **Blender-authored parts:** characters are assembled from modular, stylized
-  parts in `public/assets/characters/`, one Draco `.glb` per set:
-  - `body.glb`: male and female bodies, with face, hands, bare arms and glasses
-  - `hair.glb`: the 6 haircuts
-  - `outfit_*.glb`: one file per outfit, with collars, cuffs, pockets, folds
-    and boots
-- **Atlases:** each set shares one 512² atlas (colour with baked ambient
-  occlusion) plus a baked normal map. Skin, brow and hair materials are tinted
-  at runtime, so every skin tone and hair colour reuses the same textures.
-- **Triangle budget:** all 180 body × age × hair × outfit combinations measure
-  between 5,392 and 8,024 triangles, under the 10,000 cap.
-
-| Set    | Triangles                                                                 |
-| ------ | ------------------------------------------------------------------------- |
-| Body   | male 1,904 · female 1,984 (+320 bare arms, +352 glasses)                  |
-| Hair   | crop 676 · swept 676 · bob 780 · long 948 · bun 964 · curls 2,416         |
-| Outfit | overalls 2,648 · knit 2,812 · puffer 2,924 · fleece 3,040 · flannel 3,272 |
-
-- **Rig:** a light rig with no skinning. Each part hangs off a named socket
-  (`hips`, `spine`, `head`, `armL/R`, `foreL/R`, `legL/R`, `shinL/R`), so
-  elbows and knees bend and the chest breathes.
-- **Fallback:** if a set hasn't been exported, or fails to load, that slot
-  falls back to the code-built procedural part, so the game always has a
-  character.
-- **Memory:** sets are reference-counted and shared between the creator and
-  the game. At most two unused sets stay cached; older ones are disposed.
-  Swapping options frees every replaced mesh, material clone and texture; a
-  repeated swap test keeps GPU geometry and texture counts flat.
+- **Skinned characters:** `public/assets/characters/character_male.glb` and
+  `character_female.glb` each hold one 65-bone skeleton and every part, skinned
+  to it: skin, eyes, brows, reading glasses, the 6 haircuts and the 5 outfits.
+  They are built by `tools/blender/build_character_skinned.py` from the CC0
+  [Quaternius](https://quaternius.com) Universal Base Characters (see
+  [CREDITS.md](CREDITS.md)), softened for a cozy look: shorter, narrower
+  shoulders, a slightly larger head, matte skin (roughness 0.7).
+- **Outfits** are shells grown from the body itself, so they follow every bone.
+  Each outfit hides the skin underneath it (only a rim under each hem stays),
+  so nothing pokes through while walking or sitting, and it saves triangles.
+  Every outfit has one 512² atlas: fabric colour with baked ambient occlusion,
+  plus a normal map.
+- **Tinting:** skin, brow and hair materials carry near-white detail maps and
+  are tinted per character, so every skin tone and hair colour shares the same
+  textures.
+- **Triangle budget:** every body × age × hair × outfit combination is under
+  10,000 triangles. The worst case is 9,142 (male) and 9,467 (female), both in
+  the puffer vest with the fullest haircut and glasses.
+- **Fallback:** if the files are missing, or fail to load, the game builds the
+  older code-made character on a simple socket rig, so there is always someone
+  to play.
+- **Memory:** the files are reference-counted and shared between the creator
+  and the game. `SkeletonUtils.clone()` gives each character its own skeleton
+  but shares geometry and textures; only the tinted materials are per
+  character. At most two unused files stay cached. Cycling every creator option
+  three times keeps GPU geometry and texture counts flat.
 
 ### Animation
 
-- **Idle:** gentle breathing in the chest and shoulders, a slow shift of
-  weight, and small head glances.
-- **Walk:** the cycle advances with distance travelled, so feet don't slide at
-  any thumbstick speed. It adds bent knees and elbows, opposite arm swing,
-  hip sway and twist, and a little bob and lean. It blends smoothly into and
-  out of idle.
+- **Clips:** `public/assets/characters/anims.glb` has four clips from the CC0
+  Quaternius Universal Animation Library: `Idle_Loop`, `Walk_Loop`,
+  `Jog_Fwd_Loop` and `Sitting_Idle_Loop`. They are retargeted by bone name onto
+  each body when first used (rotations relative to the rest pose, hip motion
+  scaled to the body's height) and cached.
+- **Blending:** an `AnimationMixer` cross-fades idle, walk, jog and sitting by
+  weight. Walk and jog share one phase, so the change of gait never stutters,
+  and the walk plays at a rate matched to ground speed, so feet don't slide.
+- **Seated:** the porch rocker and the canoe blend into the sitting clip, with
+  the hips moved onto the seat.
+- **Small touches on top:** idle head glances, a gentler idle stance with
+  relaxed hands, a slight stoop for older adults, and a two-bone arm reach
+  that lifts the mug to the lips when you sip.
 
 The creator pedestal uses two warm rim lights and a low bounce light so skin
 tones, hair silhouettes and fabric textures stand out on a phone screen.
@@ -370,8 +388,8 @@ Safari on a phone on the same Wi-Fi.
     │   │                # clearing and household props, companion routes, systems/
     ├── engine/          # Three.js views: renderer, scenery, third-person view
     │   │                # (draws the ECS), creator stage, GLTF/Draco loader
-    │   ├── character/   # socket rig, .glb part sets + cache, animation,
-    │   │                # procedural fallback parts and fabric patterns
+    │   ├── character/   # skinned characters (mixer, retargeting, IK),
+    │   │                # shared .glb cache, procedural fallback rig
     │   └── environment/ # sky + sun, mountains, ground, lake, forest, cabin,
     │                    # grounds (shed, dock, firepit, decor), smoke
     ├── controls/        # touch thumbstick, drag-to-orbit, WASD, tap raycasting
@@ -457,32 +475,37 @@ This writes `public/assets/props/grounds.glb`. It has one node per placed model
 them share one 512² baked atlas. Like the interior props, it reuses the cabin
 script's helpers and has the same Draco notes.
 
-### Rebuild the character parts
+### Rebuild the characters
+
+The source packs are not in the repo. Download the free **Universal Base
+Characters** and **Universal Animation Library** (Standard) from Quaternius and
+unzip them into `private/vendor/quaternius/` (git-ignored). Then:
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_character_parts.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/build_character_skinned.py
 ```
 
-This takes about a minute and writes the 7 part sets to
-`public/assets/characters/`. For each set it:
+This takes a few minutes and writes `anims.glb`, `character_male.glb` and
+`character_female.glb` to `public/assets/characters/`. For each body it:
 
-1. models every variant around the rig's named sockets, in metres
-2. unwraps all the variants into one shared UV layout
-3. bakes a 512² atlas: colour with ambient occlusion multiplied in, plus a
-   tangent-space normal map
-4. prints per-variant triangle counts, and exports a Draco `.glb`
+1. imports the body and the hairstyles, and builds the bob and the curls
+2. softens the proportions (bones only move, so the clips still fit)
+3. lifts any hair that sinks into the scalp
+4. decimates by region, grows each outfit's layers from one smoothed copy of
+   the body, and hides the skin each outfit covers
+5. bakes each outfit's 512² atlas (colour × ambient occlusion, plus normals)
+6. prints the worst triangle count per outfit, and exports a Draco `.glb`
 
 Options:
 
-- `-- --sets body,hair` rebuilds only some sets; the names are `body`, `hair`,
-  `flannel`, `knit`, `puffer`, `overalls` and `fleece`
-- `-- --size 256` gives smaller atlases (512 is the maximum)
+- `-- --stage anims` (or `body`) rebuilds only the clips (or only the bodies)
+- `-- --bodies female` rebuilds one body
 - `-- --samples 48` sets the bake quality
-- `-- --blend parts.blend` also saves an editable `.blend`
+- `-- --preview DIR` saves Workbench previews of every outfit
+- `-- --blend out.blend` also saves an editable `.blend`
 
-The script fails if any combination could reach 10,000 triangles. As with the
-cabin, it prints a `gltf-transform draco` command if your Blender build has no
-Draco.
+The script fails if any combination could reach 10,000 triangles, or if Draco
+is missing (use Blender.app, not the pip `bpy` module).
 
 ### Loading
 
@@ -500,10 +523,9 @@ when it is removed.
 - any `.glb` is not Draco-compressed, or references external images
 - a texture is over 1024×1024 (cabin and terrain), or over 512×512 for
   anything under `public/assets/props/` or `public/assets/characters/`
-- the heaviest body, hair and outfit variants under
-  `public/assets/characters/` add up to 10,000 triangles or more. This is a
-  worst case that assumes every optional part is shown; it is currently
-  8,344.
+- the worst combination in a `public/assets/characters/character_*.glb` (skin,
+  eyes, brows, glasses, the biggest haircut, and one outfit with the skin it
+  leaves bare) reaches 10,000 triangles. It is currently 9,467.
 - the estimated runtime memory of everything in `public/assets/` passes
   150 MB, the iOS WebKit budget
 

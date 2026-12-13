@@ -1,39 +1,28 @@
-import type { Object3D } from 'three/webgpu';
-import type { CharacterConfig, OutfitId } from '../../systems/character';
-import { hasAsset, loadModel } from '../assets';
+import type { AnimationClip, Group } from 'three/webgpu';
+import type { BodyType, CharacterConfig } from '../../systems/character';
+import { hasAsset, loadGltf } from '../assets';
 import { disposeObject } from '../disposal';
-import { isSocketName, type SocketName } from './rig';
 
 /**
- * Blender-authored character parts (public/assets/characters/*.glb), made by
- * tools/blender/build_character_parts.py.
+ * Blender-built skinned character files (public/assets/characters/*.glb), made by
+ * tools/blender/build_character_skinned.py from the CC0 Quaternius packs:
  *
- * Each file is a "set" with one shared texture atlas: body (male/female), hair
- * (6 styles) and one file per outfit. A set's variants are empties carrying
- * `slot` and `variant` extras; their children are parts with a `socket` extra
- * (and optionally `optional`: "glasses" | "bareArms").
+ *   character_male.glb / character_female.glb  a skeleton plus every skinned part
+ *     (skin, bare skin per outfit, eyes, brows, glasses, 6 hairstyles, 5 outfits),
+ *     each mesh tagged with a `part` extra (see skinned.ts)
+ *   anims.glb  the shared Idle / Walk / Jog / Sitting clips on the Quaternius rig
  *
  * Sets are loaded on demand and shared by every character that uses them
  * (reference counted). Unused sets stay cached for quick switching, but at most
  * MAX_IDLE of them: older ones are disposed (geometry + textures).
  */
-export type PartSetId = 'body' | 'hair' | `outfit_${OutfitId}`;
-
-export interface PartTemplate {
-  readonly socket: SocketName;
-  readonly optional: string | undefined;
-  /** Template object, posed at its socket's origin. Clone it; never add it to a scene. */
-  readonly object: Object3D;
-}
-
-export interface PartVariant {
-  readonly extras: Readonly<Record<string, unknown>>;
-  readonly parts: readonly PartTemplate[];
-}
+export type PartSetId = `character_${BodyType}` | 'anims';
 
 export interface PartSet {
   readonly id: PartSetId;
-  readonly variants: ReadonlyMap<string, PartVariant>;
+  /** Template scene: clone it (SkeletonUtils), never add it to a scene. */
+  readonly scene: Group;
+  readonly animations: readonly AnimationClip[];
 }
 
 const MAX_IDLE = 2;
@@ -41,7 +30,6 @@ const EVICT_DELAY_MS = 1500;
 
 interface Entry {
   set: PartSet | undefined;
-  root: Object3D | undefined;
   /** Settles once the set is loaded or known to be unavailable. */
   pending: Promise<void> | undefined;
   settled: boolean;
@@ -56,44 +44,16 @@ export function partSetPath(id: PartSetId): string {
 }
 
 export function partSetsFor(config: CharacterConfig): PartSetId[] {
-  return ['body', 'hair', `outfit_${config.outfit}`];
+  return [`character_${config.body}`, 'anims'];
 }
 
 function entryFor(id: PartSetId): Entry {
   let entry = entries.get(id);
   if (!entry) {
-    entry = {
-      set: undefined,
-      root: undefined,
-      pending: undefined,
-      settled: false,
-      users: 0,
-      lastUsed: 0,
-    };
+    entry = { set: undefined, pending: undefined, settled: false, users: 0, lastUsed: 0 };
     entries.set(id, entry);
   }
   return entry;
-}
-
-function parse(id: PartSetId, root: Object3D): PartSet {
-  const variants = new Map<string, PartVariant>();
-  root.traverse((node) => {
-    const variant: unknown = node.userData['variant'];
-    if (typeof variant !== 'string') return;
-    const parts: PartTemplate[] = [];
-    for (const child of node.children) {
-      const socket: unknown = child.userData['socket'];
-      if (!isSocketName(socket)) continue;
-      const optional: unknown = child.userData['optional'];
-      parts.push({
-        socket,
-        optional: typeof optional === 'string' ? optional : undefined,
-        object: child,
-      });
-    }
-    variants.set(variant, { extras: { ...node.userData }, parts });
-  });
-  return { id, variants };
 }
 
 /** Starts loading a set (once). Resolves when it is ready or known to be missing. */
@@ -102,15 +62,14 @@ export function loadPartSet(id: PartSetId): Promise<void> {
   if (entry.settled) return Promise.resolve();
   entry.pending ??= (async () => {
     const path = partSetPath(id);
-    const root = hasAsset(path) ? await loadModel(path) : undefined;
+    const gltf = hasAsset(path) ? await loadGltf(path) : undefined;
     // The entry may have been evicted while loading; only keep it if still current.
     if (entries.get(id) !== entry) {
-      if (root) disposeObject(root);
+      if (gltf) disposeObject(gltf.scene);
       return;
     }
-    if (root) {
-      entry.root = root;
-      entry.set = parse(id, root);
+    if (gltf) {
+      entry.set = { id, scene: gltf.scene, animations: gltf.animations };
       entry.lastUsed = performance.now();
     }
     entry.settled = true;
@@ -170,7 +129,7 @@ function evictIdle(): void {
     const next = idle.shift();
     if (!next) break;
     const [id, entry] = next;
-    if (entry.root) disposeObject(entry.root);
+    if (entry.set) disposeObject(entry.set.scene);
     entries.delete(id);
   }
 }

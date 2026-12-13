@@ -11,10 +11,10 @@
 //        - 1024×1024 for everything else (cabin, terrain, ...)
 //   3. The estimated runtime GPU memory of all assets exceeds RUNTIME_BUDGET_MB
 //      (iOS WebKit reloads tabs at ~300 MB total; assets get half of that).
-//   4. The worst character combination from public/assets/characters/ (body with
-//      every optional part + biggest hairstyle + biggest outfit) reaches
-//      CHARACTER_TRI_BUDGET triangles. Variants are nodes with `slot`/`variant`
-//      extras; their children are the parts (see tools/blender/build_character_parts.py).
+//   4. The worst character combination in a public/assets/characters/character_*.glb
+//      (always-shown parts + glasses + the biggest hairstyle + one outfit and the
+//      bare skin it leaves) reaches CHARACTER_TRI_BUDGET triangles. Mesh nodes carry
+//      a `part` extra (see tools/blender/build_character_skinned.py).
 //
 // Zero dependencies on purpose.
 
@@ -36,8 +36,8 @@ let diskBytes = 0;
 const MB = (b) => (b / 1024 / 1024).toFixed(2);
 const maxSizeFor = (path) => (/(^|\/)(props|characters)\//.test(path) ? PROP_MAX : DEFAULT_MAX);
 
-/** Largest triangle count per character slot across all part sets: slot → { variant, tris }. */
-const characterSlots = new Map();
+/** Worst character combination per file: path → { outfit, tris }. */
+const characterWorst = new Map();
 
 /** Width/height of PNG, JPEG, WebP or KTX2 data, or undefined if unrecognised. */
 function imageSize(buf) {
@@ -144,26 +144,32 @@ function checkGlb(path, buf) {
     geoBytes += acc.count * (COMPONENTS[acc.type] ?? 4) * (COMPONENT_BYTES[acc.componentType] ?? 4);
   }
 
-  // 4. Character part sets: triangles per variant (all optional parts included).
-  if (/(^|\/)characters\//.test(path)) {
-    const trisOfNode = (node) => {
+  // 4. Skinned characters: the worst outfit combination.
+  if (/(^|\/)characters\/character_[^/]*\.glb$/i.test(path)) {
+    const trisOf = (node) => {
       let tris = 0;
       for (const prim of json.meshes?.[node.mesh]?.primitives ?? []) {
         const acc = json.accessors[prim.indices ?? prim.attributes?.POSITION];
         tris += (acc?.count ?? 0) / 3;
       }
-      for (const child of node.children ?? []) tris += trisOfNode(json.nodes[child]);
       return tris;
     };
-    const variants = (json.nodes ?? []).filter((n) => n.extras?.slot && n.extras?.variant);
-    if (!variants.length)
-      problems.push(`${path}: no character variants (nodes with slot/variant extras)`);
-    for (const node of variants) {
-      const tris = (node.children ?? []).reduce((sum, c) => sum + trisOfNode(json.nodes[c]), 0);
-      const slot = node.extras.slot;
-      const best = characterSlots.get(slot);
-      if (!best || tris > best.tris)
-        characterSlots.set(slot, { variant: `${path} › ${node.extras.variant}`, tris });
+    const parts = (json.nodes ?? []).filter((n) => n.mesh !== undefined && n.extras?.part);
+    const sum = (pick) => parts.filter(pick).reduce((t, n) => t + trisOf(n), 0);
+    const always = sum((n) => ['skin', 'eyes', 'brows', 'glasses'].includes(n.extras.part));
+    const hair = Math.max(0, ...parts.filter((n) => n.extras.part === 'hair').map(trisOf));
+    const outfits = parts.filter((n) => n.extras.part === 'outfit');
+    if (!outfits.length || !hair)
+      problems.push(`${path}: no hair/outfit parts (mesh nodes with part extras)`);
+    for (const o of outfits) {
+      const id = o.extras.variant;
+      const tris =
+        always +
+        hair +
+        trisOf(o) +
+        sum((n) => n.extras.part === 'skinFor' && n.extras.outfit === id);
+      const best = characterWorst.get(path);
+      if (!best || tris > best.tris) characterWorst.set(path, { outfit: id, tris });
     }
   }
 
@@ -203,20 +209,14 @@ if (rows.length) {
   for (const [p, d, r, n] of rows)
     console.log(`${p.padEnd(40)} ${d.padStart(7)} ${r.padStart(11)}  ${n}`);
 }
-if (characterSlots.size) {
-  let worst = 0;
-  for (const [slot, { variant, tris }] of characterSlots) {
-    console.log(
-      `Character ${slot.padEnd(7)} max ${String(Math.round(tris)).padStart(5)} tris  (${variant})`,
-    );
-    worst += tris;
-  }
-  console.log(`Character worst case: ${Math.round(worst)} of ${CHARACTER_TRI_BUDGET} triangles`);
-  if (worst >= CHARACTER_TRI_BUDGET) {
+for (const [path, { outfit, tris }] of characterWorst) {
+  console.log(
+    `Character ${path}: worst ${Math.round(tris)} of ${CHARACTER_TRI_BUDGET} triangles (${outfit})`,
+  );
+  if (tris >= CHARACTER_TRI_BUDGET)
     problems.push(
-      `characters/: worst combination is ${Math.round(worst)} triangles (budget ${CHARACTER_TRI_BUDGET})`,
+      `${path}: worst combination is ${Math.round(tris)} triangles (budget ${CHARACTER_TRI_BUDGET})`,
     );
-  }
 }
 const summary = `runtime ≈ ${MB(runtimeBytes)} MB of ${RUNTIME_BUDGET_MB} MB budget, ${MB(diskBytes)} MB on disk`;
 if (runtimeBytes > RUNTIME_BUDGET_MB * 1024 * 1024) {

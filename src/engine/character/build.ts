@@ -1,4 +1,4 @@
-import type { Material, Mesh, Object3D } from 'three/webgpu';
+import { Group, type Material, type Mesh, type Object3D } from 'three/webgpu';
 import {
   HAIR_COLORS,
   SKIN_TONES,
@@ -12,8 +12,6 @@ import {
   preparePartSets,
   releasePartSet,
   type PartSetId,
-  type PartTemplate,
-  type PartVariant,
 } from './parts';
 import {
   buildProceduralBody,
@@ -22,21 +20,22 @@ import {
   Kit,
   mixHex,
 } from './procedural';
-import { createSkeleton, type Skeleton } from './rig';
+import { createSkeleton } from './rig';
+import { buildSkinnedRig } from './skinned';
 
 /**
- * A character assembled on the shared rig from three slots (body, hair, outfit).
- * Each slot uses its Blender .glb part set when loaded and falls back to
- * procedural parts otherwise. Budget: under 10,000 triangles per combination.
+ * A character: the skinned Quaternius-based model (character_<body>.glb +
+ * anims.glb, animated by an AnimationMixer) when its files are loaded, else the
+ * procedural fallback on the simple socket rig. Budget: under 10,000 triangles.
  */
 export interface CharacterRig {
   /** Origin at the feet, facing +Z. */
   readonly root: Object3D;
   /** Visible triangles. */
   readonly triangles: number;
-  /** Which slots use Blender parts (true) or procedural fallbacks (false). */
+  /** Whether each slot came from the Blender files or the procedural fallback. */
   readonly sources: Readonly<Record<'body' | 'hair' | 'outfit', 'glb' | 'procedural'>>;
-  /** The right forearm (a held mug attaches here; the hand is ~0.25 m down it). */
+  /** The palm of the right hand: a held mug goes at its origin (kept upright by the caller). */
   readonly hand: Object3D;
   /** The head (a first-person camera sits at its eyes). */
   readonly head: Object3D;
@@ -47,7 +46,9 @@ export interface CharacterRig {
   dispose(): void;
 }
 
-/** Loads the part sets this character needs (resolves even if some are missing). */
+const STANDING: RigPose = { sit: false, sip: false };
+
+/** Loads the files this character needs (resolves even if some are missing). */
 export function prepareCharacter(config: CharacterConfig): Promise<void> {
   return preparePartSets(config);
 }
@@ -69,20 +70,22 @@ export function countTriangles(root: Object3D): number {
   return Math.round(tris);
 }
 
-export function buildCharacter(config: CharacterConfig): CharacterRig {
-  const sk = createSkeleton(config);
-  const kit = new Kit(); // procedural parts + per-character tinted materials
-  const held: PartSetId[] = [];
-
+/** Skin tone and hair colour (hair greys a little for older adults). */
+function colours(config: CharacterConfig): { skin: string; hair: string } {
   const skin = swatchColor(SKIN_TONES, config.skin);
   let hair = swatchColor(HAIR_COLORS, config.hairColor);
   if (config.age === 'older' && config.hairColor !== 'silver') hair = mixHex(hair, '#b8b3ab', 0.4);
+  return { skin, hair };
+}
 
-  // Materials named Skin / Brow / Hair carry a near-white atlas; tint a per-character copy.
+export function buildCharacter(config: CharacterConfig): CharacterRig {
+  const kit = new Kit(); // tinted materials (and procedural parts, if used)
+  const { skin, hair } = colours(config);
+
+  // Materials named Skin / Hair* / Brow* carry a near-white map: tint a per-character copy.
   const tinted = new Map<Material, Material>();
   const tint = (m: Material): Material => {
-    const color =
-      m.name === 'Skin' ? skin : m.name === 'Brow' || m.name === 'Hair' ? hair : undefined;
+    const color = m.name === 'Skin' ? skin : /^(Hair|Brow)/.test(m.name) ? hair : undefined;
     if (!color) return m;
     let copy = tinted.get(m);
     if (!copy) {
@@ -93,86 +96,73 @@ export function buildCharacter(config: CharacterConfig): CharacterRig {
     return copy;
   };
 
-  const variantOf = (id: PartSetId, variant: string): PartVariant | undefined => {
-    const set = acquirePartSet(id);
-    if (!set) return undefined;
-    const found = set.variants.get(variant);
-    if (found) held.push(id);
-    else releasePartSet(id);
-    return found;
-  };
+  const held: PartSetId[] = [];
+  const bodyId: PartSetId = `character_${config.body}`;
+  const body = acquirePartSet(bodyId);
+  const anims = body ? acquirePartSet('anims') : undefined;
+  if (body) held.push(bodyId);
+  if (anims) held.push('anims');
+  const skinned = body && anims ? buildSkinnedRig(config, body, anims, tint, kit.bag) : undefined;
 
-  const attach = (part: PartTemplate, s: Skeleton): void => {
-    const obj = part.object.clone(true); // shares geometry; the set owns it
-    obj.position.set(0, 0, 0);
-    obj.quaternion.identity();
-    obj.scale.set(1, 1, 1);
-    obj.traverse((o) => {
-      if (!isMesh(o)) return;
-      o.castShadow = true;
-      o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
-    });
-    if (part.socket === 'spine') {
-      obj.scale.x = s.p.partTorso;
-      s.chest.add(obj);
-    } else {
-      if (part.socket === 'hips') obj.scale.x = s.p.partHips;
-      s.sockets[part.socket].add(obj);
-    }
-  };
-
-  const outfit = variantOf(`outfit_${config.outfit}`, config.outfit);
-  const bareArms = outfit ? outfit.extras['bareArms'] === true : config.outfit === 'overalls';
-
-  const body = variantOf('body', config.body);
-  if (body) {
-    for (const part of body.parts) {
-      if (part.optional === 'glasses' && config.age !== 'older') continue;
-      if (part.optional === 'bareArms' && !bareArms) continue;
-      attach(part, sk);
-    }
+  let root: Object3D;
+  let hand: Object3D;
+  let head: Object3D;
+  let sip: () => number;
+  let animate: (dt: number, speed: number, pose: RigPose) => void;
+  let release: () => void;
+  if (skinned) {
+    root = skinned.root;
+    hand = skinned.hand;
+    head = skinned.head;
+    sip = () => skinned.sipAmount;
+    animate = skinned.update;
+    release = () => skinned.dispose();
   } else {
+    held.forEach(releasePartSet);
+    held.length = 0;
+    const sk = createSkeleton(config);
+    const bareArms = config.outfit === 'overalls';
     buildProceduralBody(kit, sk, config, skin, hair, bareArms);
+    buildProceduralHair(kit, sk, config.hairStyle, hair);
+    buildProceduralOutfit(kit, sk, config.outfit);
+    const animator = new CharacterAnimator(sk);
+    animator.update(0, 0);
+    root = sk.root;
+    // The mug sits about a hand's length down the right forearm.
+    hand = new Group();
+    hand.position.set(0, -0.27, 0.05);
+    sk.sockets.foreR.add(hand);
+    head = sk.sockets.head;
+    sip = () => animator.sipAmount;
+    animate = (dt, speed, pose) => animator.update(dt, speed, pose);
+    release = () => sk.root.removeFromParent();
   }
 
-  const hairParts = variantOf('hair', config.hairStyle);
-  if (hairParts) hairParts.parts.forEach((part) => attach(part, sk));
-  else buildProceduralHair(kit, sk, config.hairStyle, hair);
-
-  if (outfit) outfit.parts.forEach((part) => attach(part, sk));
-  else buildProceduralOutfit(kit, sk, config.outfit);
-
-  const animator = new CharacterAnimator(sk);
-  animator.update(0, 0);
-  const triangles = countTriangles(sk.root);
-  const sources = {
-    body: body ? 'glb' : 'procedural',
-    hair: hairParts ? 'glb' : 'procedural',
-    outfit: outfit ? 'glb' : 'procedural',
-  } as const;
+  const triangles = countTriangles(root);
+  const source = skinned ? 'glb' : 'procedural';
+  const sources = { body: source, hair: source, outfit: source } as const;
   if (import.meta.env.DEV) {
     console.info(
-      `[character] ${config.body}/${config.age}/${config.hairStyle}/${config.outfit}: ${triangles} triangles`,
-      sources,
+      `[character] ${config.body}/${config.age}/${config.hairStyle}/${config.outfit}: ${triangles} triangles (${source})`,
     );
   }
 
   let disposed = false;
   return {
-    root: sk.root,
+    root,
     triangles,
     sources,
-    hand: sk.sockets.foreR,
-    head: sk.sockets.head,
+    hand,
+    head,
     get sipAmount() {
-      return animator.sipAmount;
+      return sip();
     },
-    update: (dt, speed, pose) => animator.update(dt, speed, pose),
+    update: (dt, speed, pose = STANDING) => animate(dt, speed, pose),
     dispose() {
       if (disposed) return;
       disposed = true;
-      sk.root.removeFromParent();
-      kit.bag.dispose(); // procedural geometry/materials + tinted copies (atlas textures stay with the set)
+      release();
+      kit.bag.dispose(); // tinted copies + procedural geometry (shared files stay with their set)
       held.forEach(releasePartSet);
       held.length = 0;
     },
@@ -181,7 +171,7 @@ export function buildCharacter(config: CharacterConfig): CharacterRig {
 
 /**
  * Holds the character shown by a view and swaps it when the config changes.
- * While a new part set is still loading, the previous character stays on screen
+ * While a new file is still loading, the previous character stays on screen
  * (no flash of fallback parts); the first character appears immediately.
  */
 export class CharacterMount {

@@ -6,6 +6,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Quaternion,
   Ray,
   Vector3,
 } from 'three/webgpu';
@@ -164,6 +165,8 @@ export class GameView implements View {
   private readonly eye = new Vector3();
   /** A mug for the player's hand while they sip (made once, shown when sipping). */
   private readonly mug = makeMug();
+  private readonly mugQ = new Quaternion();
+  private readonly mugTurn = new Quaternion();
   /** Called when the player steps in or out of the cabin (the UI plays a soft fade). */
   onRoomChange: ((indoors: boolean) => void) | undefined;
 
@@ -363,8 +366,16 @@ export class GameView implements View {
   private holdMug(): void {
     const rig = this.characterRig;
     const show = rig !== undefined && rig.sipAmount > 0.12;
-    if (show && this.mug.parent !== rig.hand) rig.hand.add(this.mug);
-    else if (!show && this.mug.parent) this.mug.removeFromParent();
+    if (!show) {
+      if (this.mug.parent) this.mug.removeFromParent();
+      return;
+    }
+    if (this.mug.parent !== rig.hand) rig.hand.add(this.mug);
+    // Keep it upright, handle out to the side, whatever the hand's own angle:
+    // local = hand⁻¹ · character.
+    rig.hand.getWorldQuaternion(this.mugQ).invert();
+    rig.root.getWorldQuaternion(this.mugTurn);
+    this.mug.quaternion.copy(this.mugQ).multiply(this.mugTurn);
   }
 
   /**
@@ -620,16 +631,14 @@ export class GameView implements View {
   }
 }
 
-/** A small enamel camp mug, upright when raised to the lips (in the forearm's frame). */
+/** A small enamel camp mug, centred on the palm (the game keeps it upright). */
 function makeMug(): Group {
   const g = new Group();
   g.name = 'HeldMug';
   const enamel = new MeshStandardMaterial({ color: '#3d6a8a', roughness: 0.4 });
   const cup = new Mesh(new CylinderGeometry(0.042, 0.038, 0.085, 12), enamel);
   const handle = new Mesh(new BoxGeometry(0.012, 0.05, 0.028), enamel);
-  handle.position.set(0.05, 0, 0);
+  handle.position.x = -0.05; // toward the character's right, out of the hand
   g.add(cup, handle);
-  g.position.set(0, -0.27, 0.05);
-  g.rotation.x = 2.45;
   return g;
 }

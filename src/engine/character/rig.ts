@@ -2,11 +2,9 @@ import { Group } from 'three/webgpu';
 import type { CharacterConfig } from '../../systems/character';
 
 /**
- * The character rig: a small hierarchy of named pivots ("sockets") that both the
- * procedural fallback parts and the Blender-authored .glb parts attach to.
- *
- * Socket names and rest positions are shared with
- * tools/blender/build_character_parts.py; keep the two in sync.
+ * The fallback character rig: a small hierarchy of named pivots ("sockets") that
+ * the procedural parts attach to, used when the skinned .glb characters
+ * (skinned.ts) are missing or fail to load.
  *
  *   root (feet, facing +Z)
  *   └─ body (overall scale)
