@@ -88,7 +88,13 @@ export const PROPS = {
   lantern: at(LANTERN.x - CABIN.x, LANTERN.z - CABIN.z),
   // The radio-phonograph on the dresser, under the wall calendar.
   radio: at(1.95, -3.12, 0),
+  // The paper guestbook on the side table, beside the lamp (a little askew).
+  guestbook: at(-1.88, 0.9, -0.35),
+  // The espresso bar (Boutique) at the far end of the coffee counter.
+  espresso: at(-2.0, -1.33, Math.PI / 2),
 } as const;
+/** Height of the side table top (the lamp and guestbook stand on it). */
+export const TABLE_TOP = 0.62;
 /** Height of the dresser top (the radio stands on it). */
 export const DRESSER_TOP = 0.88;
 /** Height of the skillet's rim above the floorboards (the stovetop is at 0.735). */
@@ -307,6 +313,34 @@ export const TOOL_RACK: Placement = {
   z: SHED.z + 0.2,
   rotation: -Math.PI / 2,
 };
+
+// --- Milestone 10 upgrades (drawn and tappable only once owned) -----------------
+
+/** The cedar herb & kitchen garden box, on the grass left of the porch steps. */
+export const HERB_GARDEN: Placement = { x: -2.1, z: STEPS_FRONT_Z + 0.55, rotation: 0 };
+/** Half size of the planter box (its walk-around footprint). */
+export const GARDEN_HALF = { x: 0.62, z: 0.24 } as const;
+
+/** The cedar hot tub (Boutique), on a little deck left of the porch. */
+export const HOT_TUB: Placement = { x: -5.0, z: CABIN.z + 4.4, rotation: 0.3 };
+/** Its round footprint (a snug cedar tub). */
+export const HOT_TUB_R = 1.0;
+
+/**
+ * The wood-fired barrel sauna, out on the grass right of the porch toward the
+ * woodpile, its door facing the clearing.
+ */
+export const SAUNA: Placement = { x: 7.4, z: -5.3, rotation: -0.5 };
+/** Half size of the barrel (its walk-around footprint). */
+export const SAUNA_HALF = { x: 1.15, z: 0.85 } as const;
+
+/**
+ * The solar string lights (Boutique): a sagging wire between the porch's front
+ * rail posts, hung just in front of the railing at post height.
+ */
+export const STRING_LIGHTS: Placement = { x: CABIN.x, z: CABIN.z + 5.74, rotation: 0 };
+/** Height the wire hangs from (the porch post tops). */
+export const STRING_Y = 1.38;
 
 /** Outdoor footprints bodies walk around: the shed and lean-to, the tool rack, the benches. */
 export const GROUND_COLLIDERS: Rect[] = [

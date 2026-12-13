@@ -4,8 +4,10 @@
 
 import type { CharacterConfig } from '../systems/character';
 import type { NpcStopId } from '../systems/companion';
+import type { GardenState } from '../systems/garden';
 import { createGrounds, type GroundsState } from '../systems/grounds';
 import { createInterior, type InteriorState } from '../systems/interior';
+import type { UpgradesState } from '../systems/upgrades';
 import {
   CABIN_COLLIDERS,
   FALLEN_LOG_COLLIDERS,
@@ -54,6 +56,9 @@ export interface ClearingOptions {
   firewood?: number;
   /** The grounds from the save (the lakeside firepit). */
   grounds?: GroundsState;
+  /** Upgrades and the herb garden from the save (M10: gated props). */
+  upgrades?: UpgradesState;
+  garden?: GardenState;
 }
 
 export function createClearing(opts: ClearingOptions = {}): Clearing {
@@ -72,7 +77,14 @@ export function createClearing(opts: ClearingOptions = {}): Clearing {
   world.add(world.create(), 'circle', { ...FIREPIT }); // the stone ring by the lake
   for (const c of FALLEN_LOG_COLLIDERS) world.add(world.create(), 'circle', { ...c });
   const day = opts.day ?? 1;
-  const props = spawnProps(world, opts.interior ?? createInterior(day), day, opts.firewood ?? 0);
+  const props = spawnProps(
+    world,
+    opts.interior ?? createInterior(day),
+    day,
+    opts.firewood ?? 0,
+    opts.upgrades,
+    opts.garden,
+  );
   const grounds = opts.grounds ?? createGrounds();
   syncGrounds(world, grounds);
   const yard = spawnYardPatches(world);

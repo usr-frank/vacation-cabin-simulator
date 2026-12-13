@@ -134,6 +134,11 @@ const REACTIONS: Record<
     'Look at you, out in the weather. I’ll put the kettle on.',
     'Tidy yard, tidy mind.',
   ],
+  garden: [
+    'Fresh herbs for supper — now we’re living.',
+    'That little planter is doing wonders.',
+    'Thyme and sage. It smells like a kitchen garden should.',
+  ],
   'warm-arrival': [
     'Ahh, that’s the stuff. So warm in here.',
     'I could curl up by this fire all day.',

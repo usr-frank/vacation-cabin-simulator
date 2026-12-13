@@ -20,6 +20,8 @@
 //                                             { schemaVersion: 10 } Milestone 9B
 //   v11 lake gains fish and paddling; today gains dawn (Dawn on the Lake)
 //                                             { schemaVersion: 11 } Milestone 9C
+//   v12 v11 + hosting (weekend guests), upgrades (Grit vs. Glamping) and the
+//       herb garden                             { schemaVersion: 12 } Milestone 10
 //
 // Every IndexedDB save and JSON export is written at SCHEMA_VERSION. On load,
 // `migrateSave()` validates the raw data, upgrades it one version at a time, and
@@ -30,11 +32,14 @@ import { ensureCompanion, isNpcStop, type CompanionSave } from '../systems/compa
 import { createGuide, guideProgress, sanitizeGuide, type GuideState } from '../systems/guide';
 import { sanitizeGrounds, type GroundsState } from '../systems/grounds';
 import { noFish } from '../systems/fishing';
+import { createGarden, sanitizeGarden, type GardenState } from '../systems/garden';
+import { createHosting, sanitizeHosting, type HostingState } from '../systems/guestbook';
 import { sanitizeLake, type LakeState } from '../systems/lake';
+import { createUpgrades, sanitizeUpgrades, type UpgradesState } from '../systems/upgrades';
 import { seedYard } from '../systems/yard';
 import { START_DUST, sanitizeInterior, type InteriorState } from '../systems/interior';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /** The v8 grounds, frozen so later changes can't alter the v8 → v9 step. */
 export interface GroundsV8 {
@@ -187,8 +192,24 @@ export interface SaveV11 extends SaveBase {
   lake: LakeState;
 }
 
+export interface SaveV12 extends SaveBase {
+  schemaVersion: 12;
+  character: CharacterConfig | null;
+  companion: CompanionSave | null;
+  interior: InteriorState;
+  guide: GuideState;
+  grounds: GroundsState;
+  lake: LakeState;
+  /** Whether the paper guestbook is open to weekend guests (their earnings). */
+  hosting: HostingState;
+  /** Off-Grid Grit vs. Boutique Glamping upgrades built round the cabin. */
+  upgrades: UpgradesState;
+  /** The porch herb & kitchen garden box (grows when watered). */
+  garden: GardenState;
+}
+
 /** The current save format. */
-export type SaveData = SaveV11;
+export type SaveData = SaveV12;
 
 type Obj = Record<string, unknown>;
 
@@ -474,6 +495,45 @@ export function migrateV10toV11(v: SaveV10): SaveV11 {
   };
 }
 
+/**
+ * v11 → v12: the guestbook opens to weekend guests, the carpenter's catalogue arrives
+ * empty, and the herb garden is still a thought. The new fields start fresh even if a v11
+ * save smuggles them in.
+ */
+export function migrateV11toV12(v: SaveV11): SaveV12 {
+  const i = v.interior;
+  return {
+    ...base(v),
+    schemaVersion: 12,
+    character: v.character ? { ...v.character } : null,
+    companion: copyCompanion(v.companion),
+    interior: {
+      stove: { ...i.stove },
+      dust: i.dust,
+      today: { ...i.today },
+      calendarDay: i.calendarDay,
+      lamps: { ...i.lamps },
+      radio: i.radio,
+    },
+    guide: { dismissed: v.guide.dismissed, seenSteps: [...v.guide.seenSteps] },
+    grounds: {
+      firepit: { lit: v.grounds.firepit.lit },
+      campfireToday: v.grounds.campfireToday,
+      yard: { pending: [...v.grounds.yard.pending], doneToday: v.grounds.yard.doneToday },
+    },
+    lake: {
+      bestSkips: v.lake.bestSkips,
+      stonesSkippedToday: v.lake.stonesSkippedToday,
+      fish: { ...v.lake.fish },
+      caughtToday: { ...v.lake.caughtToday },
+      paddledToday: v.lake.paddledToday,
+    },
+    hosting: createHosting(),
+    upgrades: createUpgrades(),
+    garden: createGarden(),
+  };
+}
+
 /** Steps keyed by the version they upgrade from. */
 const STEPS: Record<number, (v: never) => unknown> = {
   1: migrateV1toV2,
@@ -486,6 +546,7 @@ const STEPS: Record<number, (v: never) => unknown> = {
   8: migrateV8toV9,
   9: migrateV9toV10,
   10: migrateV10toV11,
+  11: migrateV11toV12,
 };
 
 /**
@@ -510,6 +571,9 @@ function finalize(v: Obj): SaveData | undefined {
     guide: sanitizeGuide(v['guide']),
     grounds: sanitizeGrounds(v['grounds']),
     lake: sanitizeLake(v['lake']),
+    hosting: sanitizeHosting(v['hosting']),
+    upgrades: sanitizeUpgrades(v['upgrades']),
+    garden: sanitizeGarden(v['garden']),
   };
 }
 

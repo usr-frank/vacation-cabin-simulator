@@ -323,6 +323,8 @@ export class GameView implements View {
       day: this.ecs.res.day,
       pendingPatches: this.ecs.res.yardPending,
       focusPatch: focus === null ? null : (this.ecs.get(focus, 'yardPatch')?.id ?? null),
+      owned: this.ecs.res.upgrades,
+      gardenStage: this.ecs.res.gardenStage,
     });
     this.world.fishing.update(
       this.ecs,

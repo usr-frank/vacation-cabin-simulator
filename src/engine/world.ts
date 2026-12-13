@@ -37,7 +37,9 @@ import { addSkipping, type Skipping } from './environment/skipping';
 import { addSky } from './environment/sky';
 import { addSmoke } from './environment/smoke';
 import { addFishingGear, type FishingGear } from './environment/fishing';
+import { addUpgrades, type Upgrades } from './environment/upgrades';
 import { addWildlife, type Wildlife } from './environment/wildlife';
+import type { UpgradeId } from '../systems/upgrades';
 
 /** What the scenery shows this frame, read from the simulation by the game view. */
 export interface WorldView extends InteriorView {
@@ -67,6 +69,9 @@ export interface WorldView extends InteriorView {
   /** Yard patches with leaves or snow still on them, and the one in reach. */
   pendingPatches: readonly YardPatchId[];
   focusPatch: YardPatchId | null;
+  /** Owned upgrades (only those props are drawn) and the herb garden's stage. */
+  owned: readonly UpgradeId[];
+  gardenStage: number;
 }
 
 /**
@@ -84,6 +89,8 @@ export interface World {
   wildlife: Wildlife;
   /** The cane rod, line and bobber off the end of the dock. */
   fishing: FishingGear;
+  /** The guestbook and the upgrade props (updated by the game view). */
+  upgrades: Upgrades;
   /** Tap targets for the props, by id (the bed is picked by a box instead). */
   props: Partial<Record<PropId, Object3D>>;
   /** Tree trunks placed by the forest, for the ECS colliders. */
@@ -194,6 +201,7 @@ export function createWorld(): World {
   const skipping = addSkipping(scene, bag);
   const wildlife = addWildlife(scene, bag);
   const fishing = addFishingGear(scene, bag);
+  const upgrades = addUpgrades(scene, bag);
   const updateSmoke = addSmoke(scene, bag);
   const { group: woodpile, logs, material: logMat } = addWoodpile(scene, bag);
 
@@ -204,7 +212,7 @@ export function createWorld(): World {
   let duskLevel = 0;
   let dawnLevel = 0;
   const syncProps = (): void => {
-    Object.assign(props, interior.objects, grounds.objects);
+    Object.assign(props, interior.objects, grounds.objects, upgrades.objects);
     if (cabin.rocker) props.rocker = cabin.rocker;
     if (cabin.bed) props.bed = cabin.bed;
   };
@@ -212,6 +220,7 @@ export function createWorld(): World {
   void interior.ready.then(syncProps);
   void cabin.ready.then(syncProps);
   void grounds.ready.then(syncProps);
+  void upgrades.ready.then(syncProps);
 
   return {
     scene,
@@ -221,6 +230,7 @@ export function createWorld(): World {
     skipping,
     wildlife,
     fishing,
+    upgrades,
     props,
     trees: forest.colliders,
     cameraBlockers: [
@@ -273,6 +283,12 @@ export function createWorld(): World {
         dusk: duskLevel,
       });
       interior.update(time, view, view.highlight);
+      upgrades.update(time, {
+        owned: view.owned,
+        gardenStage: view.gardenStage,
+        dusk: duskLevel,
+        highlight: view.highlight,
+      });
       updateSmoke(time, cabin.chimneyTop, view.heat);
       logs.count = ROUNDS + Math.min(STACK, Math.max(0, Math.floor(view.firewood)));
       const glow = view.highlight === 'woodpile' ? 0.22 + 0.16 * Math.sin(time * 4) : 0;
@@ -281,6 +297,7 @@ export function createWorld(): World {
     dispose() {
       interior.dispose();
       grounds.dispose();
+      upgrades.dispose();
       skipping.dispose();
       wildlife.dispose();
       disposeObject(scene);

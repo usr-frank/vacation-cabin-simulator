@@ -21,32 +21,47 @@ upgrades.
 - **Open source:** MIT code. Assets are CC0, MIT or CC-BY only (see
   [CREDITS.md](CREDITS.md)).
 
-> **Status: Milestone 9C, Dawn on the Lake.**
+> **Status: Milestone 10, The Guestbook & Two Ways to Live.**
 >
-> - **First light.** Every morning after you sleep begins at dawn: the cove is
->   rose and gold under a soft mist, the birds start up, and your companion
->   remarks on the light. It clears gently once you brew your coffee or step out
->   onto the dock.
-> - **Paddle the canoe.** Tap the canoe moored beside the dock to climb in, then
->   steer with the thumbstick (or WASD) round the misty cove. The oar dips make
->   little ripples and a soft splash, and the canoe glides to a stop when you
->   stop. A **Return to dock** button brings you back whenever you like. There
->   is no timer and nowhere you have to go.
-> - **Fish from the dock.** Tap the cane rod at the dock's end, cast a bobber and
->   wait as long as you please. When the bobber starts to tug, tap to reel in a
->   trout, perch or sunfish. You always let it go again. The bedtime recap
->   remembers what you caught and that you took the canoe out.
-> - Saves are now version 11 and remember your catches.
+> - **A paper guestbook** sits on the side table beside the lamp (and in the ☰
+>   menu). Tick **Open to weekend guests** and, some nights while you sleep, a
+>   guest stays: they leave a few dollars in the jar and a handwritten note in the
+>   book. Cosy off-grid cabins get poetic notes, boutique ones get glowing ratings.
+>   Hosting is entirely optional, and closing the book is just a tap.
+> - **Off-Grid Grit or Boutique Glamping.** Spend the jar at the carpenter's
+>   catalogue on the back page, in any mix you like:
+>   - _Grit:_ a **herb and kitchen garden** box by the porch (water it, and snip the
+>     herbs when bushy) and a wood-fired **barrel sauna**.
+>   - _Boutique:_ **solar string lights** that glow at dusk, an **espresso bar** on
+>     the counter, and a cedar **hot tub**.
+>     Each only appears once you have built it, so a plain cabin stays unplugged.
+> - **A long day's recap fits.** The bedtime card now scrolls its list, with
+>   "Sleep until morning" always in reach, even on a small phone held sideways.
+> - Saves are now version 12 and remember your guests, upgrades and herb box.
 >
-> **Earlier milestones:** stone skipping and wildlife (M9B); four seasons and
-> weather, with yard work and starry nights (M9A); the living grounds with a
-> lake, dock and campfire (M8B); the radio with a record deck, kerosene lamps and
-> dusk (M8A); a skillet supper, a porch sip of coffee, the rocking chair and a
-> bedtime recap (M7B); the Welcome Binder and first-day paper nudges (M7A); an
-> enterable cabin with a woodstove, pour-over coffee, sweeping, a wall calendar
-> and a bed (M6); a Blender-built A-frame cabin and clearing; the character
-> creator; a companion who strolls the clearing; an entity-component
-> architecture and versioned saves.
+> **Earlier milestones:** dawn on the lake with a canoe and fishing (M9C); stone
+> skipping and wildlife (M9B); four seasons and weather, with yard work and starry
+> nights (M9A); the living grounds with a lake, dock and campfire (M8B); the radio
+> with a record deck, kerosene lamps and dusk (M8A); a skillet supper, a porch sip
+> of coffee, the rocking chair and a bedtime recap (M7B); the Welcome Binder and
+> first-day paper nudges (M7A); an enterable cabin with a woodstove, pour-over
+> coffee, sweeping, a wall calendar and a bed (M6); a Blender-built A-frame cabin
+> and clearing; the character creator; a companion who strolls the clearing; an
+> entity-component architecture and versioned saves.
+
+### Dawn on the lake (Milestone 9C)
+
+- **First light.** Every morning after you sleep begins at dawn: the cove is
+  rose and gold under a soft mist, the birds start up, and your companion
+  remarks on the light. It clears gently once you brew your coffee or step out
+  onto the dock.
+- **Paddle the canoe.** Tap the canoe moored beside the dock to climb in, then
+  steer with the thumbstick (or WASD) round the misty cove. The oar dips make
+  little ripples and a soft splash, and the canoe glides to a stop when you
+  stop. A **Return to dock** button brings you back whenever you like.
+- **Fish from the dock.** Tap the cane rod at the dock's end, cast a bobber and
+  wait as long as you please. When the bobber starts to tug, tap to reel in a
+  trout, perch or sunfish. You always let it go again.
 
 ### Stone skipping and wildlife (Milestone 9B)
 
@@ -294,7 +309,7 @@ serialize cleanly:
 - **`src/engine/`** draws the ECS. Each frame it turns input into a move intent,
   steps the simulation, then places every character rig at its smoothly
   interpolated position and follows the player with the camera.
-- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 11.
+- **Saves** (`src/storage/schema.ts`) carry a `schemaVersion`, currently 12.
   `migrateSave()` upgrades older saves one step at a time:
   - v1 (Milestone 1)
   - v2 (adds your character)
@@ -307,6 +322,7 @@ serialize cleanly:
   - v9 (adds the yard: which leaf piles and snow mounds are waiting to be cleared)
   - v10 (adds the lake: your best stone skip, and today's throws)
   - v11 (adds your catches and whether you paddled today, and the dawn flag)
+  - v12 (adds weekend hosting, the upgrades you have built, and the herb garden)
 
   Each step is pure and deterministic. A save from a newer version is refused
   rather than downgraded. Unit tests cover every path, a JSON export → import

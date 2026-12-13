@@ -71,11 +71,17 @@ export function groundsRecap(grounds: GroundsState, day = 1, dusk = false): stri
 }
 
 /** Friendly notes for places you can tap but that ask nothing of you. */
-export type NoteId = 'dock' | 'shed';
+export type NoteId = 'dock' | 'shed' | 'sauna' | 'hot-tub' | 'string-lights';
 
 export const NOTE_COPY: Record<NoteId, string> = {
   dock: 'The old dock creaks underfoot. Mist curls over the water, and the canoe bobs on its rope.',
   shed: 'Rakes, a shovel and a well-oiled axe hang in the shed. The ATV and the mower can wait for another day.',
+  sauna:
+    'The barrel sauna’s stove is cold. An hour after lighting, the cedar steam does its slow work.',
+  'hot-tub':
+    'Steam curls off the cedar tub. A long soak out here, under the pines, is hard to argue with.',
+  'string-lights':
+    'Little solar bulbs along the eave. They drink in the day and glow softly once evening settles.',
 };
 
 /** Repairs grounds state from an untrusted save. */

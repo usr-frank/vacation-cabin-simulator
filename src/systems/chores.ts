@@ -30,7 +30,10 @@ import {
   type FirepitOutcome,
 } from './grounds';
 import { isDusk } from './interior';
+import { gardenRecap, overnightGarden, tendGarden, type GardenOutcome } from './garden';
+import { hostingRecap, overnightHosting } from './guestbook';
 import { lakeRecap, overnightLake } from './lake';
+import { ownsUpgrade } from './upgrades';
 import { seasonOf } from './season';
 import { weatherNote, weatherOn } from './weather';
 import { clearPatch, yardKind, yardMessage, type YardPatchId } from './yard';
@@ -47,7 +50,9 @@ export type ChoreId =
   | 'lamp-table'
   | 'lamp-porch'
   | 'tune-radio'
-  | 'light-firepit';
+  | 'light-firepit'
+  | 'tend-garden'
+  | 'pull-espresso';
 
 /** Something the rest of the cabin (the companion, sounds) may react to. */
 export type ChoreEffect =
@@ -61,7 +66,8 @@ export type ChoreEffect =
   | 'lamp'
   | 'radio'
   | 'campfire'
-  | 'yard';
+  | 'yard'
+  | 'garden';
 
 export interface ChoreResult {
   state: GameState;
@@ -134,11 +140,19 @@ const FIREPIT_COPY: Record<FirepitOutcome, string> = {
   burning: 'The campfire pops and settles. You hold your hands to the warmth for a while.',
 };
 
+const GARDEN_COPY: Record<GardenOutcome, string> = {
+  watered: 'You give the planter a slow watering. Thyme, sage and mint — the herbs soak it up.',
+  moist: 'The soil is still damp from earlier. The herbs are content for today.',
+  snipped:
+    'The herbs have grown bushy. You snip a bunch for the shelf jars — the kitchen smells of thyme.',
+};
+
 /** Today's warm recap lines, indoors and out. */
 export function todayRecap(state: GameState): string[] {
   return dayRecap(state.interior.today, [
     ...lakeRecap(state.lake),
     ...groundsRecap(state.grounds, state.day, isDusk(state.interior.today)),
+    ...gardenRecap(state.garden),
   ]);
 }
 
@@ -247,12 +261,36 @@ export function performChore(state: GameState, chore: ChoreId): ChoreResult {
         effect: 'rocking',
       };
     }
+    case 'tend-garden': {
+      const r = tendGarden(state.garden);
+      const result: ChoreResult = {
+        state: r.garden === state.garden ? state : { ...state, garden: r.garden },
+        message: GARDEN_COPY[r.outcome],
+        paper: r.outcome === 'snipped',
+      };
+      if (r.outcome !== 'moist') result.effect = 'garden';
+      return result;
+    }
+    case 'pull-espresso': {
+      if (!ownsUpgrade(state.upgrades, 'espresso-bar')) {
+        return { state, message: 'There is only the pour-over kit for now.' };
+      }
+      const interior = brewCoffee(state.interior);
+      return {
+        state: withInterior(state, interior),
+        message:
+          'You tamp the grounds and pull a shot. Crema like gold — a little luxury in the woods.',
+        paper: true,
+        effect: 'coffee',
+      };
+    }
   }
 }
 
 /** Turn in for the night: the fire burns down, dust settles, and a new day begins. */
 export function restUntilMorning(state: GameState): ChoreResult & { recap: string[] } {
-  const recap = todayRecap(state);
+  const stay = overnightHosting(state.hosting, state.upgrades, state.day);
+  const recap = [...todayRecap(state), ...hostingRecap(stay.hosting)];
   const day = state.day + 1;
   const page = calendarPage(day);
   const season = page.dayOfSeason === 1 ? ` ${capitalize(page.season)} is here.` : '';
@@ -260,9 +298,13 @@ export function restUntilMorning(state: GameState): ChoreResult & { recap: strin
     state: {
       ...state,
       day,
+      money: state.money + stay.hosting.earnedToday,
+      guestbook: stay.entry ? [...state.guestbook, stay.entry] : state.guestbook,
       interior: overnight(state.interior),
       grounds: overnightGrounds(state.grounds, state.day),
       lake: overnightLake(state.lake),
+      hosting: stay.hosting,
+      garden: overnightGarden(state.garden),
     },
     message: `You sleep soundly. Good morning: day ${page.dayOfSeason} of ${page.season}.${season} ${weatherNote(weatherOn(day))}`,
     paper: true,

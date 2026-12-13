@@ -4,6 +4,7 @@
 import type { CharacterConfig } from '../systems/character';
 import type { PropId } from '../systems/props';
 import type { ChoreId } from '../systems/chores';
+import type { UpgradeId } from '../systems/upgrades';
 import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import type { NoteId } from '../systems/grounds';
@@ -73,6 +74,8 @@ export type InteractAction =
   | { type: 'rest' }
   /** Open the Welcome Binder (the new-player guide). */
   | { type: 'binder' }
+  /** Open the paper guestbook (weekend hosting, handwritten entries). */
+  | { type: 'guestbook' }
   /** Sit down in the porch rocking chair. */
   | { type: 'sit' }
   /** Climb into the canoe moored at the dock. */
@@ -305,6 +308,10 @@ export interface Resources {
   yardPending: readonly YardPatchId[];
   /** The canoe: moored at the dock, or out on the water with the player in it. */
   canoe: { x: number; z: number; heading: number; boarded: boolean };
+  /** Upgrades built round the cabin (mirrors the save); views draw only these. */
+  upgrades: readonly UpgradeId[];
+  /** How bushy the herb garden is, 0–3 (mirrors the save; only drawn if owned). */
+  gardenStage: number;
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -372,6 +379,8 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     weather: weatherOn(1),
     yardPending: [],
     canoe: { x: CANOE.x, z: CANOE.z, heading: CANOE.rotation, boarded: false },
+    upgrades: [],
+    gardenStage: 0,
     ...res,
   });
 }

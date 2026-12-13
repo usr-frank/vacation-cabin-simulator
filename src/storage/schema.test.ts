@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterConfig } from '../systems/character';
 import { companionFits, createCompanion } from '../systems/companion';
+import { createGarden } from '../systems/garden';
 import { createGrounds } from '../systems/grounds';
+import { createHosting } from '../systems/guestbook';
 import { createLake } from '../systems/lake';
 import { seedYard } from '../systems/yard';
 import { createGuide } from '../systems/guide';
 import { createInterior, freshDay } from '../systems/interior';
 import { createInitialState } from '../systems/state';
+import { createUpgrades } from '../systems/upgrades';
 import {
   detectVersion,
   migrateSave,
@@ -20,6 +23,7 @@ import {
   migrateV8toV9,
   migrateV9toV10,
   migrateV10toV11,
+  migrateV11toV12,
   SCHEMA_VERSION,
   type SaveV1,
   type SaveV2,
@@ -31,6 +35,7 @@ import {
   type SaveV8,
   type SaveV9,
   type SaveV10,
+  type SaveV11,
 } from './schema';
 
 const hazel: CharacterConfig = {
@@ -411,6 +416,83 @@ describe('migration steps', () => {
     }
   });
 
+  const v11Of = (): SaveV11 => migrateV10toV11(v10Of());
+
+  it('v11 → v12 keeps everything and adds fresh hosting, upgrades and garden', () => {
+    const v11 = v11Of();
+    v11.lake = { ...v11.lake, bestSkips: 5, paddledToday: true };
+    const out = migrateV11toV12(deepFreeze(structuredClone(v11)));
+    expect(out.schemaVersion).toBe(12);
+    expect(out.lake).toEqual(v11.lake); // M9C's fish and paddle survive
+    expect(out.grounds).toEqual(v11.grounds);
+    expect(out.interior).toEqual(v11.interior);
+    expect(out.guide).toEqual(v11.guide);
+    expect(out.companion).toEqual(v11.companion);
+    expect(out.hosting).toEqual(createHosting());
+    expect(out.upgrades).toEqual(createUpgrades());
+    expect(out.garden).toEqual(createGarden());
+  });
+
+  it('v11 → v12 keeps the dawn flag, and copies rather than shares', () => {
+    const input = v11Of();
+    input.interior = { ...input.interior, today: { ...input.interior.today, dawn: true } };
+    const out = migrateV11toV12(input);
+    expect(out.interior.today.dawn).toBe(true);
+    out.lake.fish.trout = 9;
+    out.interior.lamps.table = true;
+    expect(input.lake.fish.trout).toBe(0);
+    expect(input.interior.lamps.table).toBe(false);
+  });
+
+  it('v11 → v12 ignores the new fields if a v11 save smuggles them in', () => {
+    const odd = {
+      ...v11Of(),
+      hosting: { open: true, hosted: 9, earnedToday: 50 },
+      upgrades: { owned: ['hot-tub'] },
+      garden: { stage: 3, wateredToday: true, snippedToday: 1, cuttings: 4 },
+    } as SaveV11;
+    const out = migrateV11toV12(odd);
+    expect(out.hosting).toEqual(createHosting());
+    expect(out.upgrades).toEqual(createUpgrades());
+    expect(out.garden).toEqual(createGarden());
+  });
+
+  it('every version from v1 to v11 reaches v12 with the same fresh additions', () => {
+    for (const save of [v1, v2, v3, v4, v5, v6, v7, v9Winter(), v10Of(), v11Of()]) {
+      const out = migrateSave(structuredClone(save));
+      expect(out?.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(out?.hosting).toEqual(createHosting());
+      expect(out?.upgrades).toEqual(createUpgrades());
+      expect(out?.garden).toEqual(createGarden());
+      expect(out?.lake).toEqual(createLake());
+    }
+  });
+
+  it('keeps hosting, upgrades and the garden through a round trip, and repairs them', () => {
+    const saved = migrateSave(structuredClone(v7));
+    if (!saved) throw new Error('expected a save');
+    const lived = {
+      ...saved,
+      hosting: { open: true, hosted: 4, earnedToday: 22 },
+      upgrades: { owned: ['sauna' as const, 'string-lights' as const] },
+      garden: { stage: 2, wateredToday: true, snippedToday: 0, cuttings: 1 },
+    };
+    expect(migrateSave(JSON.parse(JSON.stringify(lived)))).toEqual(lived);
+    for (const bad of [undefined, null, 'spa', { owned: 'all' }, { owned: ['wifi'] }]) {
+      expect(migrateSave({ ...saved, upgrades: bad })?.upgrades).toEqual(createUpgrades());
+    }
+    expect(
+      migrateSave({ ...saved, upgrades: { owned: ['wifi', 'sauna', 'sauna'] } })?.upgrades,
+    ).toEqual({ owned: ['sauna'] });
+    expect(migrateSave({ ...saved, hosting: 'booked' })?.hosting).toEqual(createHosting());
+    expect(migrateSave({ ...saved, garden: { stage: 99 } })?.garden).toEqual({
+      stage: 3,
+      wateredToday: false,
+      snippedToday: 0,
+      cuttings: 0,
+    });
+  });
+
   it('every version from v1 to v9 reaches v10 with the same fresh lake', () => {
     for (const save of [v1, v2, v3, v4, v5, v6, v7, v9Winter()]) {
       const out = migrateSave(structuredClone(save));
@@ -481,6 +563,9 @@ describe('migrateSave', () => {
       guide: { dismissed: false, seenSteps: ['firewood', 'inside'] },
       grounds: createGrounds(),
       lake: createLake(),
+      hosting: createHosting(),
+      upgrades: createUpgrades(),
+      garden: createGarden(),
     });
   });
 

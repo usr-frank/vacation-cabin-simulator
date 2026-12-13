@@ -64,6 +64,7 @@ export type InteractOutcome =
   | { type: 'calendar' }
   | { type: 'rest' }
   | { type: 'binder' }
+  | { type: 'guestbook' }
   | { type: 'sit'; seat: Entity }
   | { type: 'skip' }
   | { type: 'paddle' }
@@ -90,6 +91,8 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'rest' };
     case 'binder':
       return { type: 'binder' };
+    case 'guestbook':
+      return { type: 'guestbook' };
     case 'sit':
       return { type: 'sit', seat: target };
     case 'skip':

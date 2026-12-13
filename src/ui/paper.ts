@@ -135,8 +135,16 @@ export function calendarTitle(page: CalendarPage): string {
 }
 
 /** Turning in: a few warm lines about the day, then what the night brings. */
+/** Recap lines that still fit a landscape phone in two columns without scrolling. */
+const LONG_RECAP = 8;
+
 export function restBody(recap: readonly string[]): Node[] {
-  const ul = el('ul', undefined, 'rest-recap');
+  // More than a screenful of lines scrolls in one column (the buttons stay put); fewer sit in two.
+  const ul = el(
+    'ul',
+    undefined,
+    recap.length > LONG_RECAP ? 'rest-recap rest-recap-long' : 'rest-recap',
+  );
   ul.setAttribute('aria-label', 'Today');
   for (const line of recap) ul.append(el('li', line));
   return [

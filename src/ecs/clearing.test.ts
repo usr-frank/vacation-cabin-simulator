@@ -366,6 +366,10 @@ describe('cabin interior', () => {
       'stones',
       'canoe',
       'rod',
+      'garden',
+      'sauna',
+      'string-lights',
+      'hot-tub',
     ];
     for (const [id, e] of Object.entries(s.c.props)) {
       const t = s.pos(e);

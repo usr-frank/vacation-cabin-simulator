@@ -314,6 +314,30 @@ body {
   color: rgb(164 69 42 / 0.7);
 }
 
+/* The longest days (every ritual from the stove to the herb box) outgrow a phone screen: the
+   sheet becomes a column whose list scrolls, while the title and "Sleep until morning" stay put. */
+.paper-card-sheet:has(.rest-recap) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.paper-card-sheet:has(.rest-recap) .paper-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.paper-card-sheet:has(.rest-recap) .paper-card-title,
+.paper-card-sheet:has(.rest-recap) .paper-card-actions {
+  flex: none;
+}
+
+.paper-card-sheet:has(.rest-recap) .paper-card-actions {
+  padding-top: 0.5rem;
+}
+
 /* A full day's recap is long: on a phone held sideways, widen the paper and set
    the list in two columns so "Sleep until morning" stays in view. */
 @media (orientation: landscape) and (max-height: 32rem) {
@@ -337,6 +361,10 @@ body {
     font-size: 0.98rem;
     line-height: 1.3;
     margin-bottom: 0.5rem;
+  }
+
+  .rest-recap.rest-recap-long {
+    columns: 1;
   }
 
   .rest-recap li {
@@ -628,6 +656,161 @@ body {
   .binder-notes dd {
     margin-bottom: 0.35rem;
   }
+}
+
+/* The Guestbook: a well-thumbed page — a coffee ring, a pressed leaf, and notes
+   in the guests' own hands. The catalogue lives on its back page. */
+.paper-card[data-variant='guestbook'] .paper-card-sheet {
+  width: min(30rem, 100%);
+  position: relative;
+  transform: rotate(0.5deg);
+}
+
+.gb-ring {
+  position: absolute;
+  right: 1.1rem;
+  top: 3.4rem;
+  width: 3.2rem;
+  height: 3rem;
+  border: 0.35rem solid rgb(110 74 40 / 0.16);
+  border-radius: 50%;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+
+.gb-leaf {
+  position: absolute;
+  left: 1.15rem;
+  top: 0.55rem;
+  color: #7a5a34;
+  font-size: 1.1rem;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+
+.gb-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px dashed rgb(164 69 42 / 0.45);
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.3);
+  color: #4a3222;
+  font: inherit;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.05rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gb-toggle:active {
+  background: rgb(255 255 255 / 0.55);
+}
+
+.gb-box {
+  flex: none;
+  font-size: 1.2rem;
+  color: #a4452a;
+}
+
+.gb-jar,
+.gb-intro {
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1rem;
+}
+
+.gb-entries,
+.gb-shop {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gb-entry {
+  padding: 0.4rem 0 0.45rem;
+  border-bottom: 1px dashed rgb(139 123 102 / 0.5);
+}
+
+.gb-entry:last-child {
+  border-bottom: 0;
+}
+
+.gb-head {
+  margin: 0 0 0.15rem !important;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.gb-head em {
+  font-style: normal;
+  font-size: 0.8rem;
+  opacity: 0.65;
+  white-space: nowrap;
+}
+
+.gb-note {
+  margin: 0 !important;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Comic Neue', 'Chalkboard SE', cursive;
+  font-size: 1.02rem;
+  line-height: 1.35;
+}
+
+.gb-item {
+  padding: 0.45rem 0 0.55rem;
+  border-bottom: 1px dashed rgb(139 123 102 / 0.5);
+}
+
+.gb-item:last-child {
+  border-bottom: 0;
+}
+
+.gb-tag {
+  flex: none;
+  padding: 0.08rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gb-tag.grit {
+  background: #6d5233;
+  color: #f4e9d4;
+}
+
+.gb-tag.boutique {
+  background: #b98a3e;
+  color: #2a1a0c;
+}
+
+.gb-buyrow {
+  margin: 0.35rem 0 0 !important;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.gb-buy {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  font: inherit;
+  font-weight: 600;
+  background: #a4452a;
+  color: #fff7ea;
+}
+
+.gb-buy:disabled {
+  background: #d8cbb0;
+  color: #7a6248;
 }
 
 /* Ritual pills: small paper tags above the toast, on the right (the thumbstick is left). */
