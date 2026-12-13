@@ -1,5 +1,6 @@
 import type { ClearingWorld } from '../components';
 import { standUp } from '../interior';
+import { stopFishing } from './fishing';
 import { stopSkipping } from './stoneSkip';
 
 /** A push on the thumbstick (or WASD) this firm gets the player up out of a chair. */
@@ -24,6 +25,17 @@ export function playerControlSystem(world: ClearingWorld): void {
         continue;
       }
       stopSkipping(world, e); // walking away ends the stance; then walk on this step
+    }
+    if (world.has(e, 'paddling')) {
+      m.wantX = m.wantZ = 0; // the thumbstick steers the canoe instead (paddleSystem)
+      continue;
+    }
+    if (world.has(e, 'fishing')) {
+      if (Math.hypot(intent.x, intent.z) < STAND_INTENT) {
+        m.wantX = m.wantZ = 0;
+        continue;
+      }
+      stopFishing(world, e); // walking away puts the rod down; then walk on this step
     }
     m.wantX = intent.x * m.maxSpeed;
     m.wantZ = intent.z * m.maxSpeed;

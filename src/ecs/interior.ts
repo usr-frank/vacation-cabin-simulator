@@ -9,6 +9,7 @@ import type { InteriorState } from '../systems/interior';
 import { isDusk, stoveHeat } from '../systems/interior';
 import {
   CALENDAR_Y,
+  CANOE,
   COUNTER_TOP,
   DOCK,
   DRESSER_TOP,
@@ -18,6 +19,7 @@ import {
   LANTERN,
   insideCabin,
   PROPS,
+  ROD_SPOT,
   ROCKER_SEAT,
   ROCKER_STAND,
   SHED,
@@ -135,6 +137,23 @@ const DEFS: Record<PropId, PropDef> = {
     z: SHED.z + SHED.halfD,
     rotation: 0,
   },
+  // The canoe moored beside the dock (tap it from the deck), and the cane rod at the dock's end.
+  canoe: {
+    label: 'canoe',
+    reach: 2.8,
+    action: { type: 'paddle' },
+    x: CANOE.x,
+    z: CANOE.z,
+    rotation: CANOE.rotation,
+  },
+  rod: {
+    label: 'fishing rod',
+    reach: 2.6,
+    action: { type: 'fish' },
+    x: ROD_SPOT.x,
+    z: ROD_SPOT.z,
+    rotation: 0,
+  },
   stones: {
     label: 'skipping stones',
     reach: 2.6,
@@ -163,6 +182,8 @@ export const PROP_HEIGHT: Record<PropId, number> = {
   dock: 0.25,
   shed: 1.2,
   stones: 0.15,
+  canoe: 0.35,
+  rod: 0.9,
 };
 
 /** Spawns every prop, with its household state from the save. */

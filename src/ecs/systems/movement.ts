@@ -15,6 +15,7 @@ export function movementSystem(world: ClearingWorld, dt: number): void {
     t.prevY = t.y;
     t.prevZ = t.z;
     t.prevHeading = t.heading;
+    if (world.has(e, 'paddling')) continue; // the canoe carries them (paddleSystem)
     if (world.has(e, 'seated')) {
       // Sitting: stay on the seat (views add the chair's rock).
       m.vx = m.vz = m.speed = 0;

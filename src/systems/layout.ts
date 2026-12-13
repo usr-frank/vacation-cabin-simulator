@@ -255,6 +255,28 @@ export const SKIP_THROW = {
   heading: Math.atan2(-10 - -4.8, 45 - 21.7), // toward the middle of the big pool
 } as const;
 
+/** Where the player stands to fish: the end of the dock, facing out over the lake (+Z). */
+export const FISH_SPOT = { x: DOCK.x, z: DOCK.z1 - 0.55, heading: 0 } as const;
+/** The cane rod, leaning on the dock's rail near the end. */
+export const ROD_SPOT = { x: DOCK.x - 0.62, z: DOCK.z1 - 1.5, rotation: 0 } as const;
+/** How far out the bobber lands from the end of the dock. */
+export const BOBBER_DISTANCE = 5.5;
+/** Where the player steps back onto the dock from the canoe. */
+export const CANOE_LANDING = { x: DOCK.x, z: CANOE.z } as const;
+/** The cove the canoe may wander: round the dock's end, never on the shore, never into the dock. */
+export const COVE = { x: DOCK.x - 2, z: DOCK.z1 + 9, r: 23 } as const;
+/** Open water the canoe needs under it (metres from the shore line). */
+const CANOE_SHORE_CLEARANCE = 1.6;
+
+/** True where the canoe may float: in the cove, clear of the shore and of the dock. */
+export function canPaddle(x: number, z: number): boolean {
+  if (Math.hypot(x - COVE.x, z - COVE.z) > COVE.r) return false;
+  if (shoreDistance(x, z) > -CANOE_SHORE_CLEARANCE) return false;
+  const nearDock =
+    Math.abs(x - DOCK.x) < DOCK.halfWidth + 0.55 && z > DOCK.z0 - 0.6 && z < DOCK.z1 + 0.9;
+  return !nearDock;
+}
+
 /** The stone firepit, with log benches round it, looking out toward the lake. */
 export const FIREPIT = { x: 2.8, z: 15.6, r: 0.85 } as const;
 /** Log benches round the firepit (south, west and east; the lake side stays open). */

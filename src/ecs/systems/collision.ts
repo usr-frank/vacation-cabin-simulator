@@ -41,7 +41,7 @@ export function collisionSystem(world: ClearingWorld): void {
   for (const e of bodies) {
     const p = world.get(e, 'transform');
     const r = world.get(e, 'body')?.radius ?? 0;
-    if (!p || world.has(e, 'seated')) continue; // a seated body is on the chair, inside its box
+    if (!p || world.has(e, 'seated') || world.has(e, 'paddling')) continue; // a seated body is on the chair, inside its box
     for (const [, box] of world.each('box')) pushOutOfBox(p, box, r);
     for (const [, c] of world.each('circle')) pushOutOfCircle(p, c, r);
     // The lake: slide along the shore rather than wading in.

@@ -66,6 +66,8 @@ export type InteractOutcome =
   | { type: 'binder' }
   | { type: 'sit'; seat: Entity }
   | { type: 'skip' }
+  | { type: 'paddle' }
+  | { type: 'fish' }
   | { type: 'note'; note: NoteId }
   | { type: 'yard'; patch: YardPatchId }
   | { type: 'none' };
@@ -92,6 +94,10 @@ export function interact(world: ClearingWorld, target: Entity): InteractOutcome 
       return { type: 'sit', seat: target };
     case 'skip':
       return { type: 'skip' };
+    case 'paddle':
+      return { type: 'paddle' };
+    case 'fish':
+      return { type: 'fish' };
     case 'note':
       return { type: 'note', note: it.action.note };
     case 'yard':

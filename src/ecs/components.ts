@@ -7,6 +7,8 @@ import type { ChoreId } from '../systems/chores';
 import { freshDay, type DailyChores, type Lamps, type RadioStation } from '../systems/interior';
 import type { NpcStopId } from '../systems/companion';
 import type { NoteId } from '../systems/grounds';
+import { CANOE } from '../systems/layout';
+import type { FishKind } from '../systems/fishing';
 import type { Season } from '../systems/season';
 import { weatherOn, type Weather } from '../systems/weather';
 import type { YardPatchId } from '../systems/yard';
@@ -73,6 +75,10 @@ export type InteractAction =
   | { type: 'binder' }
   /** Sit down in the porch rocking chair. */
   | { type: 'sit' }
+  /** Climb into the canoe moored at the dock. */
+  | { type: 'paddle' }
+  /** Take up the cane rod at the end of the dock. */
+  | { type: 'fish' }
   /** Step up to the skipping stones: pull back and flick to throw. */
   | { type: 'skip' }
   /** A friendly note about a place (the dock, the tool shed). */
@@ -134,6 +140,30 @@ export interface Seated {
 export interface Skipping {
   /** Simulation time when the stance began. */
   since: number;
+}
+
+/** Paddling the canoe: the body rides the canoe, steered by the thumbstick until the player returns to the dock. */
+export interface Paddling {
+  /** Simulation time when they pushed off. */
+  since: number;
+  /** Metres paddled since the last oar dip. */
+  stroke: number;
+}
+
+/** Fishing off the end of the dock: rod in hand, line out or in. Movement is blocked until the player walks away. */
+export interface Fishing {
+  phase: 'idle' | 'waiting' | 'bite';
+  /** Simulation time of the last cast (or when the stance began). */
+  since: number;
+  /** When the next fish takes the bobber (waiting). */
+  biteAt: number;
+  /** Where the bobber floats on the lake. */
+  x: number;
+  z: number;
+  /** What is on the line (bite). */
+  kind: FishKind | null;
+  /** Simulation time of the next little tug ripple (bite). */
+  nextTug: number;
 }
 
 /** A thrown stone in flight (the transform tracks where it is). */
@@ -234,6 +264,8 @@ export interface Components {
   seated: Seated;
   sipping: Sipping;
   skipping: Skipping;
+  paddling: Paddling;
+  fishing: Fishing;
   stone: Stone;
   critter: Critter;
 }
@@ -271,6 +303,8 @@ export interface Resources {
   weather: Weather;
   /** Yard patches that still have leaves or snow on them (mirrors the save). */
   yardPending: readonly YardPatchId[];
+  /** The canoe: moored at the dock, or out on the water with the player in it. */
+  canoe: { x: number; z: number; heading: number; boarded: boolean };
 }
 
 export type GreetReason = 'near' | 'tap' | 'react';
@@ -285,7 +319,17 @@ export type GameEvent =
   /** A thrown stone finished its run (skips = total bounces; water = it splashed in). */
   | { type: 'stone-sunk'; x: number; z: number; skips: number; water: boolean }
   /** A distant loon called from the lake. */
-  | { type: 'critter-call'; kind: 'loon'; x: number; z: number };
+  | { type: 'critter-call'; kind: 'loon'; x: number; z: number }
+  /** The oar dipped into the water (a ripple and a soft splash). */
+  | { type: 'oar-dip'; x: number; z: number }
+  /** A fish took the bobber: a tug ripple at the float. */
+  | { type: 'fish-bite'; x: number; z: number }
+  /** The bobber landed on the water. */
+  | { type: 'fish-cast'; x: number; z: number }
+  /** A fish was reeled in (and will be let go). */
+  | { type: 'fish-caught'; kind: FishKind }
+  /** The player is out on the dock or the water at dawn: the day has properly begun. */
+  | { type: 'dawn-over' };
 
 export type ClearingWorld = EcsWorld<Components, Resources, GameEvent>;
 
@@ -327,6 +371,7 @@ export function createClearingEcs(res: Partial<Resources> = {}): ClearingWorld {
     season: 'spring',
     weather: weatherOn(1),
     yardPending: [],
+    canoe: { x: CANOE.x, z: CANOE.z, heading: CANOE.rotation, boarded: false },
     ...res,
   });
 }
